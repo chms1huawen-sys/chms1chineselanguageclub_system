@@ -10,6 +10,10 @@ const headers = {
   'Cache-Control': 'no-store',
 }
 const reply = (body, status = 200, type = 'text/html; charset=utf-8', extra = {}) => new Response(body, { status, headers: { ...headers, 'Content-Type': type, ...extra } })
+const formalFaviconLinks = '<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="192x192" href="/logo-192.png"><link rel="icon" type="image/png" sizes="512x512" href="/logo-512.png"><link rel="apple-touch-icon" sizes="180x180" href="/logo-192.png">'
+const withFormalFavicon = html => html
+  .replace(/<link\b(?=[^>]*\brel=["'](?:icon|apple-touch-icon)["'])[^>]*>\s*/gi, '')
+  .replace('</head>', formalFaviconLinks + '</head>')
 
 export function createPreviewWorker({ now = Date.now, fetchOrigin = fetch } = {}) {
   const cms = createCmsHandler()
@@ -54,11 +58,11 @@ export function createPreviewWorker({ now = Date.now, fetchOrigin = fetch } = {}
       if (path === '/robots.txt') return respond(request.method === 'HEAD' ? null : 'User-agent: *\nAllow: /\n' + (indexable ? `Disallow: /member\nDisallow: /blog-admin\nSitemap: ${PUBLIC_ORIGIN}/sitemap.xml\n` : ''), 200, 'text/plain')
       if (path === '/index.html') return reply(null, 302, 'text/plain', { Location: '/' + url.search })
       if (/^\/(?:manifest[^/]*\.json|firebase-messaging-sw\.js)$/.test(path)) return reply(null, 404)
-      if (['/logo-192.png', '/logo-512.png'].includes(path)) {
+      if (['/favicon.ico', '/logo-192.png', '/logo-512.png'].includes(path)) {
         const asset = await env.ASSETS.fetch(request)
         const result = new Response(asset.body, asset)
         for (const [key, value] of Object.entries(headers)) result.headers.set(key, value)
-        if (indexable && asset.status === 200 && asset.headers.get('Content-Type')?.startsWith('image/png')) result.headers.set('X-Robots-Tag', 'index, follow')
+        if (indexable && asset.status === 200 && /^image\/(?:png|x-icon|vnd\.microsoft\.icon)$/.test(asset.headers.get('Content-Type') || '')) result.headers.set('X-Robots-Tag', 'index, follow')
         return result
       }
       // Snapshot HTML can reference a newer Vercel build than the local asset bundle.
@@ -112,7 +116,7 @@ export function createPreviewWorker({ now = Date.now, fetchOrigin = fetch } = {}
           const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + Object.keys(pages).map(route => `<url><loc>${escapeXml((formal ? PUBLIC_ORIGIN : ORIGIN) + route)}</loc></url>`).join('') + '</urlset>'
           return respond(request.method === 'HEAD' ? null : xml, 200, 'application/xml; charset=utf-8', version)
         }
-        if (Object.hasOwn(pages, path)) return respond(request.method === 'HEAD' ? null : pages[path], 200, 'text/html; charset=utf-8', version)
+        if (Object.hasOwn(pages, path)) return respond(request.method === 'HEAD' ? null : formal ? withFormalFavicon(pages[path]) : pages[path], 200, 'text/html; charset=utf-8', version)
         if (path.startsWith('/api/') || path.startsWith('/blog/')) return reply(null, 404)
         const asset = await env.ASSETS.fetch(request)
         const result = new Response(asset.body, asset)

@@ -1,5 +1,8 @@
 export const canEditOwnLeave = (profile, application) => profile?.is_active === true && !!profile.id && application?.user_id === profile.id
 
+// A leave record belongs to its original active submitter for both editing and deletion.
+export const canDeleteOwnLeave = canEditOwnLeave
+
 export function leaveEditValues(form) {
   return {
     leave_type: form.leave_type,

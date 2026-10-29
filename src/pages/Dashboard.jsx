@@ -69,13 +69,6 @@ const LEAVE_TYPE_LABELS = {
   custom: { zh: '自定义', en: 'Custom' },
 }
 
-const STATUS_LABELS = {
-  pending: { zh: '已记录', en: 'Recorded', bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
-  approved: { zh: '已批准', en: 'Approved', bg: '#ecfdf5', color: '#059669', border: '#a7f3d0' },
-  rejected: { zh: '已驳回', en: 'Rejected', bg: '#fef2f2', color: '#dc2626', border: '#fca5a5' },
-  recorded: { zh: '已记录', en: 'Recorded', bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
-}
-
 const cardStyle = {
   background: 'white',
   border: '1.5px solid #e0f1ff',
@@ -148,7 +141,7 @@ export default function Dashboard({ currentUserProfile, lang = 'zh', onShowTutor
   const navigate = useNavigate()
   const bannerTextShadow = '0 1px 2px rgba(34, 91, 145, 0.9), 0 0 2px rgba(34, 91, 145, 0.65)'
   const [loading, setLoading] = useState(true)
-  const [stats, setStats] = useState({ myPendingTasks: 0, monthEvents: 0, activeMembers: 0, pendingLeaves: 0 })
+  const [stats, setStats] = useState({ myPendingTasks: 0, monthEvents: 0, activeMembers: 0, leaveRecords: 0 })
   const [weekEvents, setWeekEvents] = useState([])
   const [leaveApplications, setLeaveApplications] = useState([])
   const [birthdays, setBirthdays] = useState([])
@@ -256,7 +249,7 @@ export default function Dashboard({ currentUserProfile, lang = 'zh', onShowTutor
         myPendingTasks,
         monthEvents: monthActivities.length,
         activeMembers: Number(membersResult.data || 0),
-        pendingLeaves: leaveRecords,
+        leaveRecords,
       })
       setWeekEvents((weekEventsResult.data || []).filter(isClubActivityEvent))
       setLeaveApplications(latestLeaves)
@@ -529,7 +522,7 @@ export default function Dashboard({ currentUserProfile, lang = 'zh', onShowTutor
       { label: lang === 'zh' ? '\u672c\u5c4a\u6210\u5458\u4eba\u6570' : 'Active Members', value: stats.activeMembers, icon: Users, color: '#FFB3C6', path: '/members' },
     ]
     if (isLeaveManager) {
-      cards.push({ label: lang === 'zh' ? '请假记录' : 'Leave Records', value: stats.pendingLeaves, icon: ClipboardList, color: '#f59e0b', path: '/leave' })
+      cards.push({ label: lang === 'zh' ? '请假记录' : 'Leave Records', value: stats.leaveRecords, icon: ClipboardList, color: '#f59e0b', path: '/leave' })
     }
     return cards
   }, [isLeaveManager, stats, lang])
@@ -736,25 +729,19 @@ export default function Dashboard({ currentUserProfile, lang = 'zh', onShowTutor
               <EmptyText text={lang === 'zh' ? '暂无请假历史' : 'No leave applications'} />
             ) : (
               <MobileDashboardList count={leaveApplications.length} lang={lang} label={lang === 'zh' ? '请假记录列表' : 'Leave records'} className="space-y-3 max-h-64 overflow-y-auto overscroll-contain pr-2">
-                {leaveApplications.map(leave => {
-                  const status = STATUS_LABELS[leave.status || 'pending'] || STATUS_LABELS.pending
-                  return (
+                {leaveApplications.map(leave => (
                     <div key={leave.id} className="p-3 rounded-2xl" style={{ background: '#f0f7ff', border: '1.5px solid #e0f1ff' }}>
                       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                         <div>
                           <p className="text-sm font-black" style={{ color: '#1a1a1a' }}>{leave.applicant?.name || '-'}</p>
                           <p className="text-xs font-bold mt-1" style={{ color: '#6b7280' }}>{getLeaveTypeText(leave, lang)} · {formatDate(leave.leave_date, lang)} · 1 天</p>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black" style={{ background: status.bg, color: status.color, border: `1.5px solid ${status.border}` }}>
-                          {status.zh}
-                        </span>
                       </div>
                       <button onClick={() => navigate('/leave')} className="mt-3 text-xs font-black" style={{ color: 'var(--club-focus)' }}>
                         {lang === 'zh' ? '查看记录 →' : 'View record →'}
                       </button>
                     </div>
-                  )
-                })}
+                  ))}
               </MobileDashboardList>
             )}
           </div>

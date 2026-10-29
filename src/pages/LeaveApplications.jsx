@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useEffectEvent, useRef } from 'react'
 import { supabase } from '../supabaseClient'
 import { createNotificationsAndPush } from '../utils/pushNotifications'
 import { canViewLeaveRecords } from '../utils/permissions'
-import { canEditOwnLeave, leaveEditValues } from '../utils/leaveEditing'
+import { canDeleteOwnLeave, canEditOwnLeave, leaveEditValues } from '../utils/leaveEditing'
 import UserAvatar from '../components/UserAvatar'
 import AvatarPreviewModal from '../components/AvatarPreviewModal'
 import {
@@ -17,6 +17,7 @@ import {
   Pencil,
   Save,
   Search,
+  Trash2,
   User,
   X,
 } from 'lucide-react'
@@ -91,6 +92,8 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
+  const [deleting, setDeleting] = useState(false)
+  const deletingRef = useRef(false)
   const formRef = useRef(null)
   const [editingApplication, setEditingApplication] = useState(null)
   const [errorMsg, setErrorMsg] = useState('')
@@ -128,7 +131,7 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
     setFormData({leave_type:'sick',custom_leave_type:'',leave_date:getLocalDate(),reason:'',drive_file_url:'',attachment_uploaded:false})
   }
   const startEditing = application => {
-    if (submittingRef.current || !canEditOwnLeave(currentUserProfile, application)) return
+    if (submittingRef.current || deletingRef.current || !canEditOwnLeave(currentUserProfile, application)) return
     if ((formData.reason || formData.drive_file_url) && !window.confirm(lang === 'zh' ? '放弃表单中尚未提交的内容，修改这份请假吗？' : 'Discard the current form and edit this leave record?')) return
     setEditingApplication(application)
     setFormData({leave_type:application.leave_type,custom_leave_type:application.custom_leave_type || '',leave_date:application.leave_date,reason:application.reason || '',drive_file_url:application.drive_file_url || '',attachment_uploaded:application.attachment_uploaded === true})
@@ -282,7 +285,7 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (submittingRef.current) return
+    if (submittingRef.current || deletingRef.current) return
     setErrorMsg('')
     setSuccessMsg('')
 
@@ -330,7 +333,7 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
       const insertedApplication = (await attachApplicants([data]))[0]
 
       await notifyManagers(insertedApplication)
-      setSuccessMsg(lang === 'zh' ? '请假申请已记录，并已通知负责老师与执委。' : 'Leave application recorded and managers notified.')
+      setSuccessMsg(lang === 'zh' ? '请假记录已提交，并已通知负责老师与执委。' : 'Leave record submitted and managers notified.')
       resetForm()
       fetchApplications(true)
     } catch (err) {
@@ -338,6 +341,43 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
     } finally {
       submittingRef.current = false
       setSubmitting(false)
+    }
+  }
+
+  const handleDelete = async (application) => {
+    if (submittingRef.current || deletingRef.current || !canDeleteOwnLeave(currentUserProfile, application)) return
+    const confirmed = window.confirm(lang === 'zh'
+      ? '确定删除这份请假记录？系统记录会删除，但 Google Drive 内的请假信文件不会被删除。'
+      : 'Delete this leave record? The system record will be deleted, but its Google Drive file will remain.')
+    if (!confirmed) return
+
+    deletingRef.current = true
+    setDeleting(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+    try {
+      const { data, error } = await supabase
+        .from('leave_applications')
+        .delete()
+        .eq('id', application.id)
+        .eq('user_id', currentUserProfile.id)
+        .eq('version', application.version)
+        .select('id')
+        .maybeSingle()
+
+      if (error) throw error
+      if (!data) throw new Error(lang === 'zh'
+        ? '删除未完成：记录已更新、已删除或权限已变更。请刷新后再试。'
+        : 'Delete not completed: the record changed, was deleted, or access changed. Refresh and try again.')
+      if (editingApplication?.id === application.id) resetForm()
+      setSelectedApplication(null)
+      setSuccessMsg(lang === 'zh' ? '请假记录已删除。Google Drive 文件仍保留。' : 'Leave record deleted. The Google Drive file remains.')
+      await fetchApplications(true)
+    } catch (err) {
+      setErrorMsg(err.message || (lang === 'zh' ? '删除请假记录失败。' : 'Failed to delete leave record.'))
+    } finally {
+      deletingRef.current = false
+      setDeleting(false)
     }
   }
 
@@ -360,7 +400,7 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
         <div>
           <h1 className="text-2xl font-black flex items-center gap-2" style={{ color: '#1a1a1a' }}>
             <ClipboardList style={{ color: '#95CBFF' }} />
-            {lang === 'zh' ? '请假申请' : 'Leave Application'}
+            {lang === 'zh' ? '请假记录' : 'Leave Records'}
           </h1>
           <p className="text-sm mt-1 font-semibold" style={{ color: '#6b7280' }}>
             {lang === 'zh'
@@ -394,11 +434,11 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
           <div className="flex items-center gap-2">
             {editingApplication ? <Pencil size={18} style={{ color: '#95CBFF' }} /> : <Plus size={18} style={{ color: '#95CBFF' }} />}
             <h2 className="font-black text-base" style={{ color: '#1a1a1a' }}>
-              {editingApplication ? (lang === 'zh' ? '修改我的请假' : 'Edit My Leave') : (lang === 'zh' ? '填写请假申请' : 'Submit Leave')}
+              {editingApplication ? (lang === 'zh' ? '修改我的请假' : 'Edit My Leave') : (lang === 'zh' ? '提交请假记录' : 'Submit Leave Record')}
             </h2>
           </div>
 
-          <fieldset disabled={submitting} className="min-w-0 space-y-5">
+          <fieldset disabled={submitting || deleting} className="min-w-0 space-y-5">
           <div>
             <label className="block text-xs font-black uppercase tracking-wider mb-2" style={{ color: '#6b7280' }}>
               {lang === 'zh' ? '请假类型' : 'Leave Type'}
@@ -525,10 +565,10 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || deleting}
             className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-sm font-black transition cursor-pointer"
             style={{ background: submitting ? '#b8deff' : '#95CBFF', color: '#244c67' }}>
-            {submitting ? <><Loader size={15} className="animate-spin" /> {lang === 'zh' ? '保存中...' : 'Saving...'}</> : editingApplication ? <><Save size={15} />{lang === 'zh' ? '保存修改' : 'Save Changes'}</> : lang === 'zh' ? '提交请假申请' : 'Submit Leave'}
+            {submitting ? <><Loader size={15} className="animate-spin" /> {lang === 'zh' ? '保存中...' : 'Saving...'}</> : editingApplication ? <><Save size={15} />{lang === 'zh' ? '保存修改' : 'Save Changes'}</> : lang === 'zh' ? '提交请假记录' : 'Submit Leave Record'}
           </button>
           {editingApplication && <button type="button" onClick={() => { if (window.confirm(lang === 'zh' ? '取消本次修改？尚未保存的修改将丢失。' : 'Cancel editing and discard unsaved changes?')) { resetForm(); setErrorMsg('') } }} className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold"><X size={15} />{lang === 'zh' ? '取消修改' : 'Cancel Editing'}</button>}
           </fieldset>
@@ -649,11 +689,11 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
                 {filteredApplications.map(application => {
                   const badge = getLeaveBadge(application.leave_type)
                   return (
-                    <button
-                      key={application.id}
-                      onClick={() => setSelectedApplication(application)}
-                      className="w-full text-left px-5 py-4 transition cursor-pointer hover:bg-blue-50"
-                      style={{ background: 'white' }}>
+                    <div key={application.id} className="flex items-stretch gap-2 px-5 py-2 transition hover:bg-blue-50" style={{ background: 'white' }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedApplication(application)}
+                        className="min-w-0 flex-1 text-left py-2 transition cursor-pointer">
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -668,17 +708,6 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
-                            {isManager && (
-                              <UserAvatar
-                                user={application.applicant}
-                                size={30}
-                                rounded={12}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  setAvatarPreviewUser(application.applicant)
-                                }}
-                              />
-                            )}
                             <p className="text-sm font-black truncate" style={{ color: '#1a1a1a' }}>
                               {isManager ? (application.applicant?.name || '-') : (lang === 'zh' ? '我的申请' : 'My application')}
                             </p>
@@ -695,7 +724,17 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
                           {application.drive_file_url && <ExternalLink size={15} style={{ color: '#95CBFF' }} />}
                         </div>
                       </div>
-                    </button>
+                      </button>
+                      {isManager && (
+                        <UserAvatar
+                          user={application.applicant}
+                          size={36}
+                          rounded={14}
+                          title={lang === 'zh' ? '查看成员头像' : 'View member avatar'}
+                          onClick={() => setAvatarPreviewUser(application.applicant)}
+                        />
+                      )}
+                    </div>
                   )
                 })}
               </div>
@@ -715,7 +754,10 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
               <button type="button" aria-label={lang === 'zh' ? '关闭详情' : 'Close details'} onClick={() => setSelectedApplication(null)} className="member-close rounded-xl" style={{ color: '#526779' }}><X size={20} /></button>
             </div>
             <div className="p-6 space-y-4">
-              {canEditOwnLeave(currentUserProfile, selectedApplication) && <button type="button" disabled={submitting} onClick={() => startEditing(selectedApplication)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-black" style={{background:'#95CBFF',color:'#244c67'}}><Pencil size={15} />{lang === 'zh' ? '修改我的请假' : 'Edit My Leave'}</button>}
+              {canEditOwnLeave(currentUserProfile, selectedApplication) && <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={submitting || deleting} onClick={() => startEditing(selectedApplication)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-black" style={{background:'#95CBFF',color:'#244c67'}}><Pencil size={15} />{lang === 'zh' ? '修改我的请假' : 'Edit My Leave'}</button>
+                <button type="button" disabled={submitting || deleting} onClick={() => handleDelete(selectedApplication)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-black" style={{background:'#fff1f2',color:'#be123c',border:'1.5px solid #fecdd3'}}>{deleting ? <Loader size={15} className="animate-spin" /> : <Trash2 size={15} />}{lang === 'zh' ? '删除我的记录' : 'Delete My Record'}</button>
+              </div>}
               {[
                 { label: lang === 'zh' ? '申请人' : 'Applicant', value: selectedApplication.applicant?.name || '-' },
                 { label: lang === 'zh' ? '请假类型' : 'Leave Type', value: getLeaveLabel(selectedApplication, lang) },
