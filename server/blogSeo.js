@@ -14,6 +14,20 @@ export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => 
 export const siteOrigin = env => new URL(env.BLOG_SITE_URL || 'https://chms1chineselanguageclubsystem.vercel.app').origin
 const safeHref = url => typeof url === 'string' && /^https?:\/\//.test(url) ? url : ''
 
+export function articleDescription(post) {
+  if (!post) return ''
+  const clean = text => String(text || '').replace(/\s+/g, ' ').trim()
+  if (clean(post.summary)) return clean(post.summary).slice(0, 300)
+  let count = 0
+  const text = (node, depth = 0) => {
+    if (!node || depth > 40 || ++count > 20000) return ''
+    if (node.type === 'text') return String(node.text || '')
+    const result = (Array.isArray(node.content) ? node.content : []).map(child => text(child, depth + 1)).join('')
+    return result + (['paragraph', 'heading', 'hardBreak'].includes(node.type) ? ' ' : '')
+  }
+  return clean(post.body_document?.type === 'doc' ? text(post.body_document) : post.body).slice(0, 300)
+}
+
 export function renderBlogHtml(template, site, posts, media, slug, origin, view = 'home', links = [], search = '', browseAll = false, homeContent = {}) {
   site = brandedSettings(site)
   const name = siteName(site)
@@ -23,7 +37,7 @@ export function renderBlogHtml(template, site, posts, media, slug, origin, view 
   const post = slug ? posts[0] : null
   const names = { home: '首页', literature: '文学角落', activities: '活动记录', bookroom: '书坊', news: '学会资讯', about: '关于我们' }
   const title = view === 'home' && !slug && !searching ? name : pageTitle(searching ? (search ? `搜索结果: ${search}` : '全部内容') : slug ? (post?.title || '文章不存在') : names[view], site)
-  const description = (view === 'home' && !slug && !searching ? HOME_SEARCH_DESCRIPTION : post?.summary || site.intro || '').slice(0, 300)
+  const description = (view === 'home' && !slug && !searching ? HOME_SEARCH_DESCRIPTION : articleDescription(post) || site.intro || '').slice(0, 300)
   const canonical = origin + (slug ? `/blog/${encodeURIComponent(slug)}` : view === 'home' ? '/' : `/${view}`)
   const photoUrl = path => {
     const gateway = blogMediaUrl(path, process.env.VITE_SUPABASE_URL)
@@ -31,7 +45,7 @@ export function renderBlogHtml(template, site, posts, media, slug, origin, view 
   }
   const slide = heroSlides(site)[0]
   const cover = post?.cover_path || slide?.path || site.hero_path
-  const image = cover ? `<meta property="og:image" content="${e(photoUrl(cover))}">` : ''
+  const image = cover ? `<meta property="og:image" content="${e(photoUrl(cover))}"><meta property="og:image:alt" content="${e(post?.title || name)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${e(photoUrl(cover))}">` : ''
   const structured = post
     ? { '@context': 'https://schema.org', '@type': post.content_type === 'publication' ? 'Book' : 'BlogPosting', ...(post.content_type === 'publication' ? { name: post.title, isbn: post.book_details?.isbn || undefined } : {}), headline: post.title, description, datePublished: post.published_at, dateModified: post.updated_at, mainEntityOfPage: canonical, image: cover ? photoUrl(cover) : undefined, author: { '@type': (post.author || post.book_details?.author) ? 'Person' : 'Organization', name: post.author || post.book_details?.author || site.title } }
     : { '@context': 'https://schema.org', '@type': 'Organization', name, alternateName: site.title, url: origin + '/', description }
@@ -73,7 +87,7 @@ export function renderBlogHtml(template, site, posts, media, slug, origin, view 
       ${gallery.photos.length ? `<div class="blog-gallery blog-photo-collage count-${gallery.photos.length}">${gallery.photos.map(({ photo }, index) => `<figure><div class="blog-collage-preview">${picture(photo.path, photo.caption || post.title)}${index === 3 && gallery.remaining ? `<span class="blog-photo-more">+${gallery.remaining}</span>` : ''}</div>${photo.caption?.trim() ? `<figcaption>${e(photo.caption)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
       ${post.behind_scenes ? `<section class="blog-prose"><h2>幕后花絮</h2><p>${e(post.behind_scenes)}</p></section>` : ''}
       ${links.length ? `<section><h2>相关链接</h2>${links.filter(l => safeHref(l.url)).map(l => `<p><a href="${e(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.label)}</a></p>`).join('')}</section>` : ''}
-    </article><a href="/activities">所有文章</a></main>`
+    </article><a href="${({ article: '/literature', event: '/activities', publication: '/bookroom', notice: '/news' })[post.content_type] || '/literature'}">返回${({ article: '文学角落', event: '活动记录', publication: '书坊', notice: '学会资讯' })[post.content_type] || '文学角落'}</a></main>`
   } else if (slug) {
     body = '<main class="blog-main"><h1>文章不存在或尚未公开</h1><a href="/">返回首页</a></main>'
   } else if (view === 'about') {
@@ -91,5 +105,5 @@ export function renderBlogHtml(template, site, posts, media, slug, origin, view 
   }
   return template.replace(/<title>[\s\S]*?<\/title>/, '').replace(/<meta name="description"[^>]*>/, '')
     .replace('</head>', () => metadata + website + `<meta property="og:site_name" content="${e(name)}">` + bootstrap + (post ? '<script id="blog-article-data" type="application/json">' + JSON.stringify(publicBlogArticle(post, media, links)).replace(/</g, '\\u003c') + '</script>' : '') + '</head>')
-    .replace('<div id="root"></div>', () => `<div id="root"><div class="club-blog blog-public${view === 'home' && !slug && !searching ? ' blog-home' : ''}">${nav}${body}<footer class="blog-footer">${e(site.contact)} ${socials(site.content?.social_links)}</footer></div></div>`)
+    .replace('<div id="root"></div>', () => `<div id="root"><div class="club-blog blog-public${view === 'home' && !slug && !searching ? ' blog-home' : ''}">${nav}${body}<footer class="blog-footer"><span>© ${new Date().getFullYear()} CHMS1 Chinese Language Club</span>${e(site.contact)} ${socials(site.content?.social_links)}</footer></div></div>`)
 }

@@ -14,7 +14,7 @@ export { staticPublicSnapshot }
 
 export function renderStaticPreviewPage(template, snapshot, request, origin) {
   const page = renderSnapshotPage(template, snapshot, request, origin)
-  return { ...page, html: page.html.replaceAll(`${origin}/public-media/`, '/public-media/') }
+  return { ...page, html: page.html.replaceAll(`src="${origin}/public-media/`, 'src="/public-media/') }
 }
 
 async function downloadPhoto(file, origin, reserve) {

@@ -7,6 +7,7 @@ import UserAvatar from '../components/UserAvatar'
 import AvatarPreviewModal from '../components/AvatarPreviewModal'
 import { PERMISSION_FIELDS, hasPermission } from '../utils/permissions'
 import { compareMembers } from '../utils/memberOrder'
+import { changeMemberRole, permissionPayload } from '../utils/rolePermissions'
 
 const ROLE_OPTIONS = [
   { value: 'convener_teacher', zh: '召集老师', en: 'Convener Teacher', bg: '#ffe4ec', color: '#be185d', border: '#FFB3C6' },
@@ -277,7 +278,7 @@ export default function Members({ currentUserProfile, lang, notify }) {
           role: formData.role,
           custom_role_label: formData.role === 'custom' ? formData.custom_role_label.trim() : null,
           birthday: formData.birthday || null,
-          ...getPermissionPayload(),
+          ...permissionPayload(formData, selectedMember.role),
         })
         .eq('id', selectedMember.id)
       if (error) throw error
@@ -557,7 +558,7 @@ export default function Members({ currentUserProfile, lang, notify }) {
               ))}
               <PositionSelect
                 value={formData.role}
-                onChange={(val) => setFormData({ ...formData, role: val })}
+                onChange={(val) => setFormData(prev => changeMemberRole(prev, val))}
                 customLabel={formData.custom_role_label}
                 onCustomLabelChange={(label) => setFormData({ ...formData, custom_role_label: label })}
                 lang={lang}
@@ -623,7 +624,7 @@ export default function Members({ currentUserProfile, lang, notify }) {
               </div>
               <PositionSelect
                 value={formData.role}
-                onChange={(val) => setFormData({ ...formData, role: val })}
+                onChange={(val) => setFormData(prev => changeMemberRole(prev, val))}
                 customLabel={formData.custom_role_label}
                 onCustomLabelChange={(label) => setFormData({ ...formData, custom_role_label: label })}
                 disabled={selectedMember.id === currentUserProfile.id}

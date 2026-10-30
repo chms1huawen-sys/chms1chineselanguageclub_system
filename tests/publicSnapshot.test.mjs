@@ -174,7 +174,7 @@ test('root-level public site images migrate and static SSR images stay on the pr
   assert.equal(snapshot.settings.content.about_image, snapshot.settings.hero_path)
   const page = renderStaticPreviewPage('<html><head></head><body><div id="root"></div></body></html>', snapshot, { slug: '', view: 'home', search: '' }, 'https://site.example')
   assert.ok(page.html.includes('src="/public-media/blog-site-media/banner.jpg"'))
-  assert.ok(!page.html.includes('https://site.example/public-media/'))
+  assert.ok(page.html.includes('property="og:image" content="https://site.example/public-media/blog-site-media/banner.jpg"'))
   assert.ok(page.html.includes('rel="canonical" href="https://site.example/"'))
 })
 

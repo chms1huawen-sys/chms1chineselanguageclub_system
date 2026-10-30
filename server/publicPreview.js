@@ -22,7 +22,7 @@ export function buildPublicPreview(snapshot, template, projectUrl, origin, { sou
   for (const post of snapshot.posts) routes.push(['/blog/' + post.slug, { view: 'home', slug: post.slug, search: '' }])
   const previewTemplate = template.replace(/<link\b(?=[^>]*\brel=["']manifest["'])[^>]*>/gi, '').replace('</head>', '<meta name="public-static-preview" content="true"></head>')
   for (const [path, request] of routes) {
-    pages[path] = renderSnapshotPage(previewTemplate, local.snapshot, request, origin).html.replaceAll(origin + '/public-media/', '/public-media/')
+    pages[path] = renderSnapshotPage(previewTemplate, local.snapshot, request, origin).html.replaceAll(`src="${origin}/public-media/`, 'src="/public-media/')
   }
   return { schemaVersion: 1, generatedAt: snapshot.generatedAt, snapshot: local.snapshot, pages,
     ...(publicOrigin ? { publicSite: { origin: publicOrigin, pages: buildPublicPreview(snapshot, template, projectUrl, publicOrigin, { sourceOrigin }).pages } } : {}),
