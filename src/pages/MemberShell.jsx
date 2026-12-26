@@ -227,7 +227,7 @@ function ToastStack({ toasts, onDismiss }) {
   )
 }
 
-function AppShell({ profile, onLogout, lang, setLang, onProfileUpdate }) {
+function AppShell({ profile, onLogout, lang, setLang, onProfileUpdate, installMenuItem }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [tutorialOpen, setShowTutorial] = useState(false)
   const [dismissedTutorialLanguage, setDismissedTutorialLanguage] = useState(null)
@@ -360,6 +360,7 @@ function AppShell({ profile, onLogout, lang, setLang, onProfileUpdate }) {
           {/* Nav */}
           <nav className="space-y-1">
             <a data-public-navigation href={publicHomeUrl()} className="flex items-center gap-3 px-4 py-3 rounded-xl font-bold" style={{ color: 'white', textShadow: sidebarTextShadow }}><Globe size={18} />{lang === 'zh' ? '学会网站首页' : 'Club website'}</a>
+            {mobileMenuOpen && installMenuItem}
             {navItems.filter(item => item.allowed).map((item) => {
               const isActive = location.pathname === item.path
               return (

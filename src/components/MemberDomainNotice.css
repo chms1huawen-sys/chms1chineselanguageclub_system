@@ -3,4 +3,9 @@
 .member-domain-notice :focus-visible { outline:3px solid #246494; outline-offset:3px; }
 .member-domain-notice p { max-width:70ch; margin:0; }
 .member-domain-install { display:none; }
-@media (max-width:700px) and (pointer:coarse) { .member-domain-install { display:flex; } }
+@media (max-width:767px) and (pointer:coarse) { .member-domain-install { display:block; } }
+.member-domain-install button { display:flex; width:100%; min-height:44px; align-items:center; gap:12px; padding:10px 16px; border:1px solid #bdd7ec; border-radius:8px; background:#e7f3ff; color:#244c67; font-size:14px; font-weight:700; text-align:start; cursor:pointer; }
+.member-domain-install button svg { flex-shrink:0; }
+.member-domain-install button:active { background:#cee6fb; }
+.member-domain-install button:focus-visible { outline:2px solid #244c67; outline-offset:2px; }
+.member-domain-install p { margin:5px 0 0; padding:10px 14px; background:#f0f7ff; color:#244c67; border-radius:8px; font-size:13px; line-height:1.6; }

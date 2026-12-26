@@ -7,7 +7,8 @@ import BlogAnalyticsConsent from './components/BlogAnalyticsConsent'
 const BlogAdminShell = lazy(() => import('./pages/BlogAdminShell'))
 import { safeBlogReturn } from './utils/blog'
 import PageLoading from './components/PageLoading'
-import MemberDomainNotice from './components/MemberDomainNotice'
+import MemberDomainNotice, { MemberInstallMenuItem } from './components/MemberDomainNotice'
+import { useMemberInstall } from './utils/useMemberInstall'
 import { readStoredMemberSession } from './utils/memberSessionRecovery'
 import { showForegroundPush, withPushTimeout } from './utils/pushRuntime'
 import { navigateMemberLink, navigatePublicLink } from './utils/publicNavigation'
@@ -16,6 +17,7 @@ const MemberShell = lazy(loadMemberShell)
 const storedMemberSession = () => readStoredMemberSession(import.meta.env.VITE_SUPABASE_URL, window)
 
 export default function App() {
+  const installState = useMemberInstall()
   useLayoutEffect(() => {
     document.documentElement.removeAttribute('data-member-launch')
   }, [])
@@ -293,7 +295,7 @@ export default function App() {
         <span>{lang === 'zh' ? '正在自动恢复登入状态…' : 'Restoring your sign-in…'}</span>
       </aside>}
       {user && profile ? (
-        <MemberShell profile={profile} onLogout={handleLogout} lang={lang} setLang={setLang} onProfileUpdate={setProfile} />
+        <MemberShell profile={profile} onLogout={handleLogout} lang={lang} setLang={setLang} onProfileUpdate={setProfile} installMenuItem={<MemberInstallMenuItem installState={installState} lang={lang} />} />
       ) : (
         <Login signIn={signIn} onLoginSuccess={handleLoginSuccess} />
       )}

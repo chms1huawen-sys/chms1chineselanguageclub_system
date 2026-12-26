@@ -13,10 +13,3 @@ export function readStoredMemberSession(projectUrl, browserWindow) {
   } catch { /* The auth SDK still handles unavailable or malformed browser storage. */ }
   return null
 }
-
-export function clearLocalMemberSession(projectUrl, storage) {
-  const key = memberSessionKey(projectUrl)
-  storage.removeItem(key)
-  storage.removeItem(`${key}-code-verifier`)
-  storage.removeItem(`${key}-user`)
-}

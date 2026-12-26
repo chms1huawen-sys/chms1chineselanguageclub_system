@@ -36,6 +36,8 @@ try {
       await dialog.waitFor({ timeout: 10000 })
       const box = await dialog.boundingBox()
       assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= page.viewportSize().width && box.y + box.height <= page.viewportSize().height)
+      assert.ok(Math.abs(box.x + box.width / 2 - page.viewportSize().width / 2) <= 2)
+      assert.ok(Math.abs(box.y + box.height / 2 - page.viewportSize().height / 2) <= 2)
       await dialog.getByRole('button', { name: '稍后' }).click()
       await dialog.waitFor({ state: 'hidden' })
       await page.reload({ waitUntil: 'load' })
