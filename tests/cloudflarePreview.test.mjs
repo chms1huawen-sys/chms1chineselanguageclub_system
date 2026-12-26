@@ -38,7 +38,7 @@ function setup() {
     },
     ASSETS: { fetch: async () => { assets++; return new Response('Old static page', { status: 404 }) } },
   }
-  const worker = createPreviewWorker({ now: () => clock })
+  const worker = createPreviewWorker({ now: () => clock, fetchOrigin: async () => new Response('<html>Member</html>', { headers: { 'Content-Type': 'text/html' } }) })
   return { worker, env, objects, assets: () => assets, set: value => { clock += 16000; data = pack(value, clock) }, corrupt: () => { clock += 16000; corrupt = true }, request: path => worker.fetch(new Request('https://preview.example' + path), env) }
 }
 
@@ -132,7 +132,8 @@ test('formal host has independent SEO pages and retains the source/member bounda
   assert.ok((await (await get('/robots.txt', 'true')).text()).includes('Sitemap: https://chms1clc.org/sitemap.xml'))
   for (const path of ['/member', '/blog-admin']) {
     response = await get(path, 'true')
-    assert.equal(response.headers.get('location'), origin + path)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('location'), null)
     assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow')
   }
   assert.equal((await get('/blog/missing', 'true')).headers.get('x-robots-tag'), 'noindex, nofollow')
@@ -154,7 +155,7 @@ test('formal host fails closed until its independently rendered bundle is publis
   const snapshot = pack(input, Date.now())
   delete snapshot.publicPreview.publicSite
   const body = JSON.stringify(snapshot)
-  const worker = createPreviewWorker()
+  const worker = createPreviewWorker({ fetchOrigin: async () => new Response('<html>Member</html>', { headers: { 'Content-Type': 'text/html' } }) })
   const env = { PUBLIC_SITE: { get: async () => ({ size: body.length, text: async () => body,
     customMetadata: { sha256: createHash('sha256').update(body).digest('hex') } }) } }
   assert.equal((await worker.fetch(new Request('https://chms1clc.org/'), env)).status, 503)
@@ -297,7 +298,7 @@ test('concurrent cold reads share one R2 snapshot and failures can be retried', 
 })
 
 test('formal favicons are indexable without opening preview or private routes', async () => {
-  const worker = createPreviewWorker()
+  const worker = createPreviewWorker({ fetchOrigin: async () => new Response('<html>Member</html>', { headers: { 'Content-Type': 'text/html' } }) })
   const config = JSON.parse(await readFile(new URL('../cloudflare/public-preview/wrangler.jsonc', import.meta.url), 'utf8'))
   for (const [path, type] of [['/favicon.ico','image/x-icon'],['/logo-192.png','image/png'],['/logo-512.png','image/png']]) {
     assert.ok(config.assets.run_worker_first.includes(path))
@@ -314,7 +315,7 @@ test('formal favicons are indexable without opening preview or private routes', 
   assert.equal(missing.headers.get('x-robots-tag'),'noindex, nofollow')
   for (const path of ['/member','/blog-admin']) {
     const response = await worker.fetch(new Request('https://chms1clc.org'+path),{PUBLIC_SITE_INDEXABLE:'true'})
-    assert.equal(response.status,302)
+    assert.equal(response.status,200)
     assert.equal(response.headers.get('x-robots-tag'),'noindex, nofollow')
   }
 })

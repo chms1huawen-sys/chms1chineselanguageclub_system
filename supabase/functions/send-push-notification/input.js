@@ -5,7 +5,7 @@ const fail = (status = 400) => { throw Object.assign(new Error(status === 413 ? 
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max
 
 export function pushOrigins(extra = '') {
-  const allowed = new Set(['https://chms1chineselanguageclubsystem.vercel.app', 'http://localhost:5173', 'http://127.0.0.1:5173'])
+  const allowed = new Set(['https://chms1clc.org', 'https://chms1chineselanguageclubsystem.vercel.app', 'http://localhost:5173', 'http://127.0.0.1:5173'])
   for (const value of extra.split(',')) {
     try {
       const url = new URL(value.trim())

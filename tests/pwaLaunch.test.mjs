@@ -42,7 +42,7 @@ for (const suffix of ['member#/login', 'blog/story#/tasks']) {
   const href = 'https://chms1clc.org/' + suffix
   prepareAppLaunch({ location: { href, replace: value => events.push(value) } },
     { querySelector: selector => selector.startsWith('meta') ? {} : { remove() {} } })
-  assert.equal(events[0], 'https://chms1chineselanguageclubsystem.vercel.app/member' + new URL(href).hash)
+  assert.equal(events[0], 'https://chms1clc.org/member' + new URL(href).hash)
 }
 assert.match(main, /'serviceWorker' in navigator && !isPublicPreview\(\)/)
 const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')

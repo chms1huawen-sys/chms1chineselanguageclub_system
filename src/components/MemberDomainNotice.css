@@ -1,0 +1,4 @@
+.member-domain-notice { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; padding:12px 20px; background:#e7f3ff; color:#23425a; font-size:14px; line-height:1.6; }
+.member-domain-notice a,.member-domain-notice button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:8px 12px; border:1px solid #50718a; border-radius:6px; color:#23425a; background:#fff; text-decoration:none; font:inherit; cursor:pointer; }
+.member-domain-notice :focus-visible { outline:3px solid #246494; outline-offset:3px; }
+.member-domain-notice p { max-width:70ch; margin:0; }

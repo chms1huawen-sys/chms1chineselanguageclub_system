@@ -6,6 +6,10 @@ export function navigateMemberLink(event, browserWindow) {
   const target = memberNavigationTarget(link.href, browserWindow.location.origin)
   if (!target) return false
   event.preventDefault()
+  if (browserWindow.location.origin === 'https://chms1clc.org') {
+    browserWindow.location.assign(target)
+    return true
+  }
   if (target !== browserWindow.location.pathname + browserWindow.location.search + browserWindow.location.hash) {
     browserWindow.history.pushState(null, '', target)
   }

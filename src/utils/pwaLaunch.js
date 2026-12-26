@@ -22,7 +22,7 @@ export function prepareAppLaunch(browserWindow = window, doc = document) {
     doc.querySelector('link[rel="manifest"]')?.remove()
     const url = new URL(browserWindow.location.href)
     if (destination || url.hash.startsWith('#/')) {
-      browserWindow.location.replace(new URL('/member' + url.search + (url.hash || '#/'), SOURCE_ORIGIN).href)
+      browserWindow.location.replace(new URL('/member' + url.search + (url.hash || '#/'), url.origin === PUBLIC_ORIGIN ? PUBLIC_ORIGIN : SOURCE_ORIGIN).href)
     }
     return
   }

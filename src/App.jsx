@@ -8,6 +8,7 @@ import BlogAnalyticsConsent from './components/BlogAnalyticsConsent'
 const BlogAdminShell = lazy(() => import('./pages/BlogAdminShell'))
 import { safeBlogReturn } from './utils/blog'
 import PageLoading from './components/PageLoading'
+import MemberDomainNotice from './components/MemberDomainNotice'
 import { showForegroundPush, withPushTimeout } from './utils/pushRuntime'
 import { navigateMemberLink, navigatePublicLink } from './utils/publicNavigation'
 import { publicHomeUrl } from './utils/pwaLaunch'
@@ -208,6 +209,7 @@ export default function App() {
 
   return (
     <Suspense fallback={<PageLoading lang={lang} fullPage />}>
+      <MemberDomainNotice />
       {user && profile ? (
         <MemberShell profile={profile} onLogout={handleLogout} lang={lang} setLang={setLang} onProfileUpdate={setProfile} />
       ) : (

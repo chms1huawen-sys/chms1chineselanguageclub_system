@@ -1,6 +1,7 @@
 import { securityHeaders } from './securityHeaders.js'
 import { SOURCE_ORIGIN, PUBLIC_ORIGIN } from '../../src/utils/siteOrigins.js'
 import { createCmsHandler, publishDueCms } from './cms.js'
+import { memberResource, serveMemberResource } from './memberOrigin.js'
 
 const SNAPSHOT_KEY = 'public-site/v1/current.json'
 const ORIGIN = SOURCE_ORIGIN
@@ -54,6 +55,8 @@ export function createPreviewWorker({ now = Date.now, fetchOrigin = fetch } = {}
       if (url.hostname === 'www.chms1clc.org' || (url.hostname === 'chms1clc.org' && url.protocol !== 'https:')) return reply(null, 308, 'text/plain', { Location: PUBLIC_ORIGIN + url.pathname + url.search })
       let path
       try { path = decodeURIComponent(url.pathname).replace(/\/$/, '') || '/' } catch { return reply(null, 400) }
+      const resource = formal && memberResource(path, url)
+      if (resource) return serveMemberResource(request, resource, fetchOrigin)
       if (/^\/(member|blog-admin)(\/|$)/.test(path)) return reply(null, 302, 'text/plain', { Location: ORIGIN + url.pathname + url.search })
       if (path === '/robots.txt') return respond(request.method === 'HEAD' ? null : 'User-agent: *\nAllow: /\n' + (indexable ? `Disallow: /member\nDisallow: /blog-admin\nSitemap: ${PUBLIC_ORIGIN}/sitemap.xml\n` : ''), 200, 'text/plain')
       if (path === '/index.html') return reply(null, 302, 'text/plain', { Location: '/' + url.search })
