@@ -38,4 +38,26 @@ try {
   assert.equal(await page.evaluate(()=>localStorage.getItem('sb-xvzxewqeadppzsbczfak-auth-token')),null)
   console.log('Stalled refresh: form remains usable, invalid credentials stay denied, and reset restores normal login.')
   await context.close()
+  for (const stage of ['password', 'profile']) {
+    const testContext = await browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
+    try {
+      const tab = await testContext.newPage()
+      const uid = '00000000-0000-4000-8000-000000000001'
+      await tab.route('**/rest/v1/users?**', () => {})
+      await tab.route('**/auth/v1/token**', async route => {
+        if (stage === 'password') return
+        await route.fulfill({ json: { access_token: 'mock-access', refresh_token: 'mock-refresh', expires_in: 3600, token_type: 'bearer', user: { id: uid } } })
+      })
+      await tab.goto(origin + '/member#/')
+      await tab.locator('input[type=email]').fill('test@example.invalid')
+      await tab.locator('input[type=password]').fill('mock-password')
+      const submit = tab.getByRole('button', { name: '立即登录', exact: true })
+      await submit.click()
+      const message = stage === 'password' ? '密码验证未能连接服务器，请检查网络后重试。' : '读取会员资料超时，请重试。'
+      await tab.getByText(message, { exact: true }).waitFor({ timeout: 18000 })
+      assert.ok(await submit.isEnabled())
+      assert.equal(await tab.getByRole('button', { name: '退出系统', exact: true }).count(), 0)
+      console.log(`Stalled ${stage}: stage-specific message, enabled retry, and no dashboard.`)
+    } finally { await testContext.close() }
+  }
 } finally { await browser.close(); await server?.close() }

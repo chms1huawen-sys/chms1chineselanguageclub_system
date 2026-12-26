@@ -5,6 +5,7 @@ import LoginPhoto from '../components/LoginPhoto'
 import { supabase } from '../supabaseClient'
 import { MEMBER_PROFILE_FIELDS } from '../utils/memberProfile'
 import { authErrorMessage } from '../utils/authErrorMessage'
+import { readLoginProfile } from '../utils/memberLoginTimeout'
 import { Globe, ShieldAlert } from 'lucide-react'
 import './MemberUi.css'
 
@@ -76,34 +77,34 @@ export default function Login({ onLoginSuccess }) {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password })
 
       if (error) {
-        setErrorMsg(authErrorMessage(error, lang))
-        setLoading(false)
+        setErrorMsg(error.name === 'AuthRetryableFetchError' || error.name === 'TimeoutError'
+          ? (en ? 'Password verification could not reach the server. Check your connection and try again.' : '密码验证未能连接服务器，请检查网络后重试。')
+          : authErrorMessage(error, lang))
         return
       }
 
-      const { data: profile, error: profileError } = await supabase
+      const { data: profile, error: profileError } = await readLoginProfile(supabase
         .from('users')
         .select(MEMBER_PROFILE_FIELDS)
-        .eq('id', data.user.id)
-        .single()
+        .eq('id', data.user.id))
 
       if (profileError || !profile) {
-        setErrorMsg(lang === 'zh' ? '未找到对应的成员档案，请联系管理员。' : 'Member profile not found. Please contact your convener/advisor teacher.')
-        await supabase.auth.signOut()
-        setLoading(false)
+        setErrorMsg(en ? 'Could not load your member profile. Try again or contact an administrator.' : '未能读取会员资料，请重试；若持续发生，请联系管理员。')
         return
       }
 
       if (!profile.is_active) {
         setErrorMsg(lang === 'zh' ? '该账号已被停用，无法登录。' : 'This account has been deactivated.')
         await supabase.auth.signOut()
-        setLoading(false)
         return
       }
 
       onLoginSuccess(data.user, profile)
     } catch (err) {
-      setErrorMsg(authErrorMessage(err, lang))
+      setErrorMsg(err.message === 'LOGIN_PROFILE_TIMEOUT'
+        ? (en ? 'Loading your member profile timed out. Please try again.' : '读取会员资料超时，请重试。')
+        : authErrorMessage(err, lang))
+    } finally {
       setLoading(false)
     }
   }
