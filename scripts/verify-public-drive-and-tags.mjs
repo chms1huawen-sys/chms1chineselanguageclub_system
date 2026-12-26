@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { PUBLIC_ORIGIN } from '../src/utils/siteOrigins.js'
+import { postTags } from '../src/utils/blogContent.js'
+
+const require = createRequire(import.meta.url)
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const actual = await (await fetch(PUBLIC_ORIGIN + '/api/blog-public')).json()
+const event = actual.posts.find(post => post.content_type === 'event')
+const tag = actual.tags.find(tag => tag.is_visible !== false)
+assert.ok(event && tag, 'The public site needs an existing event and a visible tag')
+const linked = actual.posts.filter(post => postTags(post, actual.tags).some(item => item.id === tag.id))
+const snapshot = linked.length ? actual : {
+  ...actual,
+  posts: actual.posts.map(post => post.id === event.id ? { ...post, tag_ids: [tag.id] } : post),
+}
+const browser = await chromium.launch({ channel: 'msedge', headless: true })
+const uid = '00000000-0000-4000-8000-000000000023'
+const album = 'https://drive.google.com/drive/folders/fixture-album'
+try {
+  for (const [mode, width] of [['guest', 390], ['linked', 1440], ['missing', 390], ['invalid', 390]]) {
+    const context = await browser.newContext({ viewport: { width, height: 850 }, serviceWorkers: 'block' })
+    try {
+      const page = await context.newPage()
+      let extras = 0
+      if (mode !== 'guest') await page.addInitScript(({ uid }) => {
+        localStorage.setItem('sb-xvzxewqeadppzsbczfak-auth-token', JSON.stringify({
+          access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid },
+        }))
+      }, { uid })
+      await page.route('**/*', async route => {
+        const { origin, pathname, hostname } = new URL(route.request().url())
+        if (origin === PUBLIC_ORIGIN) {
+          if (pathname === '/api/blog-public') return route.fulfill({ json: snapshot })
+          if (pathname === '/api/blog-member') {
+            assert.notEqual(mode, 'guest')
+            assert.equal(route.request().headers().authorization, 'Bearer fixture-access')
+            extras++
+            return route.fulfill({ json: { active: true, links: [{ id: 'fixture', label: 'Fixture member link', url: 'https://example.com/', visibility: 'member' }], drive_url: mode === 'linked' ? album : mode === 'invalid' ? 'https://example.com/not-drive' : null } })
+          }
+          if (pathname.startsWith('/blog/') || pathname === '/') return route.fulfill({ path: 'dist/index.html', contentType: 'text/html; charset=utf-8' })
+          if (/^\/(?:assets\/[\w.-]+|app-launch\.js)$/.test(pathname)) {
+            return route.fulfill({ body: await readFile('dist' + pathname), contentType: pathname.endsWith('.css') ? 'text/css' : 'application/javascript' })
+          }
+        }
+        if (hostname.endsWith('.supabase.co')) {
+          if (pathname === '/auth/v1/user') return route.fulfill({ json: { id: uid } })
+          if (pathname === '/rest/v1/users') return route.fulfill({ json: { id: uid, name: 'Fixture member', role: 'member', is_active: true } })
+        }
+        return route.abort()
+      })
+      await page.goto(PUBLIC_ORIGIN + '/blog/' + event.slug)
+      await page.getByRole('heading', { level: 1, name: event.title }).waitFor()
+      const original = page.getByRole('link', { name: '前往 Google Drive 下载' })
+      if (mode === 'guest') {
+        await page.getByRole('link', { name: '会员登入后下载原图' }).waitFor()
+        assert.equal(extras, 0)
+        await page.goto(PUBLIC_ORIGIN + '/?q=')
+        const select = page.getByLabel('标签', { exact: true })
+        await select.getByRole('option', { name: '#' + tag.name }).waitFor({ state: 'attached' })
+        await select.selectOption(tag.name)
+        const expected = new Set((linked.length ? linked : [event]).map(post => '/blog/' + post.slug))
+        const cards = await page.locator('#articles .blog-post').evaluateAll(items => items.map(item => item.getAttribute('href')))
+        assert.ok(cards.length > 0 && cards.every(path => expected.has(path)))
+        console.log(`Tag "${tag.name}": correct results using existing content${linked.length ? '' : ' (tag linked in browser fixture only)'}.`)
+      } else {
+        await page.getByRole('link', { name: /Fixture member link/ }).waitFor()
+        assert.equal(extras, 1)
+        if (mode === 'linked') assert.equal(await original.getAttribute('href'), album)
+        else assert.equal(await original.count(), 0)
+      }
+      assert.equal(await page.getByRole('button', { name: '取得原图相册' }).count(), 0)
+      console.log(`${mode}: original album visibility passed.`)
+    } finally { await context.close() }
+  }
+} finally { await browser.close() }

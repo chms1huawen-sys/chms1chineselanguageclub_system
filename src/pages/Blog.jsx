@@ -7,7 +7,7 @@ import { publicHomeUrl, isPublicPreview } from '../utils/pwaLaunch'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ArrowRight, ArrowLeft, Download, Globe, Search, Menu, X, ChevronLeft, ChevronRight, LogIn, BookOpen, Camera, ExternalLink } from 'lucide-react'
 import { supabase } from '../supabaseClient'
-import { blogPath, blogLogin, defaultBlogSettings } from '../utils/blog'
+import { blogPath, blogLogin, defaultBlogSettings, validDriveLink } from '../utils/blog'
 import './Blog.css'
 import './BlogPresentation.css'
 import './BlogHome.css'
@@ -144,19 +144,26 @@ export default function Blog({ profile, lang, setLang }) {
   const [sort, setSort] = useState('desc')
   const [page, setPage] = useState(1)
   const [lightbox, setLightbox] = useState(null)
-  const [download, setDownload] = useState('')
-  const [downloadBusy, setDownloadBusy] = useState(false)
+  const [albumDownload, setAlbumDownload] = useState(null)
   const closeRef = useRef(null)
   const dialogRef = useRef(null)
   const albumTriggerRef = useRef(null)
   const activeMember = profile?.is_active === true
   const readMemberLinks = !!slug && activeMember
   const post = article
+  const download = albumDownload?.postId === post?.id ? albumDownload?.url : null
+  const visibleLinks = links.filter(link => webLink(link.url) && (link.visibility === 'public' || activeMember)
+    && (link.type !== 'drive' || validDriveLink(link.url)))
   const content = settings.content && typeof settings.content === 'object' ? settings.content : {}
   const override = (key, fallback) => text(content[key]) || text(content.sections?.[key]) || fallback
 
   useEffect(() => {
     let active = true
+    const applyMemberExtras = (post, publicLinks, extra) => {
+      if (!active) return
+      setLinks([...publicLinks, ...extra.links])
+      setAlbumDownload({ postId: post.id, url: validDriveLink(extra.drive_url) ? webLink(extra.drive_url) : null })
+    }
     async function load() {
       try {
         const snapshot = await readPublicSnapshot().catch(() => null)
@@ -170,7 +177,7 @@ export default function Blog({ profile, lang, setLang }) {
           if (current && readMemberLinks) {
             try {
               const extra = await memberBlogExtras(current.post.id)
-              if (active) setLinks([...(current.links || []), ...extra.links])
+              applyMemberExtras(current.post, current.links || [], extra)
             } catch { if (active) setError('extras') }
           }
           return
@@ -212,12 +219,16 @@ export default function Blog({ profile, lang, setLang }) {
           if (active) setLoading(false)
         }
         if (current) {
-          const [pictures, publicLinks, memberLinks] = await Promise.all([
+          const [pictures, publicLinks] = await Promise.all([
             allRows(() => supabase.from('blog_media').select('*').eq('post_id', current.id).order('position').order('id')),
             rows(supabase.from('blog_links').select('*').eq('post_id', current.id).eq('visibility', 'public').order('position')),
-            readMemberLinks ? rows(supabase.from('blog_links').select('*').eq('post_id', current.id).eq('visibility', 'member').order('position')) : [],
           ])
-          if (active) { setLinks([...publicLinks, ...memberLinks]); setMedia(pictures) }
+          if (active) { setLinks(publicLinks); setMedia(pictures) }
+          if (readMemberLinks) {
+            try {
+              applyMemberExtras(current, publicLinks, await memberBlogExtras(current.id))
+            } catch { if (active) setError('extras') }
+          }
         } else if (view === 'home') {
           const items = await Promise.all(articles.filter(item => item.content_type === 'event' && item.show_in_moments !== false).slice(0, MOMENT_COUNT).map(async event => {
             const photos = await rows(supabase.from('blog_media').select('*').eq('post_id', event.id).order('position').limit(1))
@@ -264,16 +275,6 @@ export default function Blog({ profile, lang, setLang }) {
     return () => { document.body.style.overflow = prior; window.removeEventListener('keydown', keys); previousFocus?.focus() }
   }, [lightboxOpen])
 
-  async function getDownload() {
-    if (!activeMember || !post) return
-    setDownloadBusy(true)
-    try {
-      const extras = await memberBlogExtras(post.id)
-      if (!webLink(extras.drive_url)) throw new Error('unavailable')
-      setDownload(webLink(extras.drive_url))
-    } catch { setError('download') }
-    finally { setDownloadBusy(false) }
-  }
   const scopedPosts = posts.filter(item => searching || !type || (item.content_type || 'article') === type)
   const scopedCategories = publicCategories(categories, searching ? null : type)
   const categoryIds = [category, ...categories.filter(cat => cat.parent_id === category).map(cat => cat.id)]
@@ -306,7 +307,7 @@ export default function Blog({ profile, lang, setLang }) {
       {view !== 'about' && <a href="/about">{t('认识我们', 'Meet our club')} <ArrowRight size={16} /></a>}
     </div>
   </section>
-  const errorText = error === 'download' ? t('暂时无法取得原图相册，请稍后重试。', 'Original photos are unavailable. Please try again later.') : error === 'album' ? t('这个相册暂时没有公开照片。', 'This album has no public photos yet.') : error === 'extras' ? t('部分相册或相关链接暂时无法载入。', 'Some albums or related links are temporarily unavailable.') : t('学会动态暂时无法载入，会员仍可正常登入系统。', 'Stories are temporarily unavailable. Member login is still available.')
+  const errorText = error === 'album' ? t('这个相册暂时没有公开照片。', 'This album has no public photos yet.') : error === 'extras' ? t('部分相册或相关链接暂时无法载入。', 'Some albums or related links are temporarily unavailable.') : t('学会动态暂时无法载入，会员仍可正常登入系统。', 'Stories are temporarily unavailable. Member login is still available.')
   return <div className={`club-blog blog-public${view === 'home' && !searching && !slug ? ' blog-home' : ' blog-interior'}`}>
     <a className="blog-skip" href="#blog-content">{t('跳至内容', 'Skip to content')}</a>
     <header className="blog-nav" data-panel={mobilePanel} onKeyDown={event => { if (event.key === 'Escape' && mobilePanel) { setMobilePanel(''); menuToggle.current?.focus() } }}><a className="blog-brand" href={publicHomeUrl()}><img src="/logo-192.png" alt="" /><span>{siteReady ? settings.title : error ? t('公开网站', 'Website') : <span role="status" aria-label={t('载入网站名称', 'Loading website name')}>…</span>}<small>{settings.subtitle}</small></span></a><BlogNavigation categories={categories} pathname={pathname} en={en} /><form className="blog-global-search" role="search" action="/" method="get"><input ref={searchInput} type="search" name="q" defaultValue={search} maxLength={200} aria-label={t('搜索公开文章和书籍', 'Search public stories and books')} placeholder={t('搜索文章、书籍', 'Search stories, books')} /><button type="submit" aria-label={t('搜索', 'Search')}><Search size={18} /></button></form><div className="blog-public-actions">{<button className="blog-home-search-toggle" aria-label={t('展开搜索', 'Open search')} aria-expanded={mobilePanel === 'search'} onClick={() => setMobilePanel(value => value === 'search' ? '' : 'search')}><Search size={19} /></button>}<button title={t('切换语言', 'Switch language')} aria-label={t('切换语言', 'Switch language')} onClick={() => setLang(en ? 'zh' : 'en')}><Globe size={18} /></button><a className="blog-primary" href={profile ? '/member#/' : blogLogin()}>{profile ? <BookOpen size={16} /> : <LogIn size={16} />}{profile ? t('会员系统', 'Members') : t('会员登入', 'Member login')}</a>{<button ref={menuToggle} className="blog-home-menu-toggle" aria-label={mobilePanel === 'menu' ? t('收起菜单', 'Close menu') : t('展开菜单', 'Open menu')} aria-expanded={mobilePanel === 'menu'} onClick={() => setMobilePanel(value => value === 'menu' ? '' : 'menu')}>{mobilePanel === 'menu' ? <X size={20} /> : <Menu size={20} />}</button>}</div>{mobilePanel === 'menu' && <button className="blog-home-language" onClick={() => setLang(en ? 'zh' : 'en')}><Globe size={18} />{en ? '切换中文' : 'Switch to English'}</button>}</header>
@@ -315,8 +316,8 @@ export default function Blog({ profile, lang, setLang }) {
       {error && <p className="blog-error" role="alert">{errorText}</p>}
       {loading ? <div className="blog-skeleton" role="status" aria-label={t('载入中', 'Loading')} /> : slug ? post ? <>
         <a className="blog-back" href={sectionOf(post.content_type).path}><ArrowLeft size={16} /> {t('返回', 'Back to')} {en ? sectionOf(post.content_type).en : sectionOf(post.content_type).zh}</a><ArticleContent post={post} en={en} tagLibrary={tagLibrary} media={media} onPhoto={index => setLightbox({ photos: media, index, title: post.title })} />
-        {!!links.filter(link => webLink(link.url) && (link.visibility === 'public' || activeMember)).length && <section className="blog-download"><h2>{t('相关链接', 'Related links')}</h2><div className="blog-public-links">{links.filter(link => webLink(link.url) && (link.visibility === 'public' || activeMember)).map(link => <a key={link.id} href={webLink(link.url)} target="_blank" rel="noopener noreferrer"><ExternalLink size={18} />{link.label}{link.visibility === 'member' && <small>{t('会员', 'Members')}</small>}</a>)}</div></section>}
-        {post.content_type === 'event' && !links.some(link => ['drive', 'download'].includes(link.type)) && <section className="blog-download"><h2>{t('活动原图相册', 'Original photo album')}</h2>{activeMember ? download ? <a className="blog-primary" href={download} target="_blank" rel="noopener noreferrer"><Download size={18} />{t('前往 Google Drive 下载', 'Open Google Drive')}</a> : <button className="blog-primary" disabled={downloadBusy} onClick={getDownload}><Download size={18} />{downloadBusy ? t('读取中…', 'Loading…') : t('取得原图相册', 'Get original photos')}</button> : <a href={blogLogin()} className="blog-primary"><LogIn size={18} />{t('会员登入后下载原图', 'Log in to download originals')}</a>}</section>}
+        {visibleLinks.length > 0 && <section className="blog-download"><h2>{t('相关链接', 'Related links')}</h2><div className="blog-public-links">{visibleLinks.map(link => <a key={link.id} href={webLink(link.url)} target="_blank" rel="noopener noreferrer"><ExternalLink size={18} />{link.label}{link.visibility === 'member' && <small>{t('会员', 'Members')}</small>}</a>)}</div></section>}
+        {post.content_type === 'event' && (!activeMember || download) && !visibleLinks.some(link => ['drive', 'download'].includes(link.type)) && <section className="blog-download"><h2>{t('活动原图相册', 'Original photo album')}</h2>{activeMember ? <a className="blog-primary" href={download} target="_blank" rel="noopener noreferrer"><Download size={18} />{t('前往 Google Drive 下载', 'Open Google Drive')}</a> : <a href={blogLogin()} className="blog-primary"><LogIn size={18} />{t('会员登入后下载原图', 'Log in to download originals')}</a>}</section>}
         {!!related.length && <section className="blog-public-section"><h2>{t('延伸阅读', 'More stories')}</h2><div className="blog-post-grid">{related.map(card)}</div></section>}
       </> : <section className="blog-empty"><h1>{t('文章不存在或尚未公开', 'Article unavailable')}</h1><a href={publicHomeUrl()}>{t('返回首页', 'Back to home')}</a></section> : view === 'about' ? about : <>
         <section id="articles"><div className="blog-section-heading"><div><p className="blog-eyebrow">{view === 'bookroom' ? 'THE READING ROOM' : 'OUR STORIES'}</p><ListHeading>{searching ? (search ? `${t('搜索结果', 'Search results')}: ${search}` : t('全部内容', 'All content')) : view === 'home' ? override('latest_title', t('最新活动', 'Latest stories')) : (en ? section.en : section.zh)}</ListHeading></div>{view === 'home' && !searching && <a href="/?q=">{t('浏览全部内容', 'Browse all content')} <ArrowRight size={16} /></a>}</div>
