@@ -1,8 +1,9 @@
 // The server cannot see hash routes. Hide public SSR before a member launch paints.
 (() => {
-  // Capture before SPA navigation so preview member links leave the public host.
+  // Only test previews leave their host; the formal domain serves members itself.
   const memberBoundary = event => {
     if (!document.querySelector('meta[name="public-static-preview"]')) return
+    if (window.location.origin === 'https://chms1clc.org') return
     const link = event.target.closest?.('a[href]')
     if (!link) return
     const target = new URL(link.href, window.location.href)

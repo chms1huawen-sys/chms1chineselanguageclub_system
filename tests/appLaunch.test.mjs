@@ -22,9 +22,8 @@ test('member deep links hide public SSR before application startup', () => {
 })
 
 test('preview capture redirects member links before SPA navigation without changing public or external links', () => {
-  for (const preview of [false, true]) {
+  for (const preview of [false, true]) for (const origin of ['https://preview.example', 'https://chms1clc.org']) {
     const listeners = {}
-    const origin = 'https://preview.example'
     runInNewContext(script, {
       URL, window: { location: { href: origin + '/', origin } },
       document: { documentElement: { setAttribute() {} }, querySelector: () => preview ? {} : null,
@@ -37,8 +36,8 @@ test('preview capture redirects member links before SPA navigation without chang
         const event = { button: 0, target: { closest: () => link }, preventDefault() {} }
         listeners[type](event)
         const privatePath = path.startsWith('/member') || path === '/blog-admin'
-        assert.equal(link.href, preview && privatePath ? initial.replace(origin, 'https://chms1chineselanguageclubsystem.vercel.app') : initial)
-        if (preview && privatePath) {
+        assert.equal(link.href, preview && privatePath && origin !== 'https://chms1clc.org' ? initial.replace(origin, 'https://chms1chineselanguageclubsystem.vercel.app') : initial)
+        if (preview && privatePath && origin !== 'https://chms1clc.org') {
           assert.equal(navigateMemberLink(event, { location: { origin }, history: { pushState() { assert.fail('Preview must not render member SPA') } } }), false)
         }
       }
