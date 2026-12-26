@@ -3,9 +3,7 @@ import { loginPresentation } from '../utils/loginPresentation'
 import { PUBLIC_ORIGIN } from '../utils/siteOrigins.js'
 import LoginPhoto from '../components/LoginPhoto'
 import { supabase } from '../supabaseClient'
-import { MEMBER_PROFILE_FIELDS } from '../utils/memberProfile'
 import { authErrorMessage } from '../utils/authErrorMessage'
-import { readLoginProfile } from '../utils/memberLoginTimeout'
 import { Globe, ShieldAlert } from 'lucide-react'
 import './MemberUi.css'
 
@@ -40,7 +38,7 @@ const TRANSLATIONS = {
   }
 }
 
-export default function Login({ onLoginSuccess }) {
+export default function Login({ signIn, onLoginSuccess }) {
   const [lang, setLang] = useState('zh')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -74,7 +72,7 @@ export default function Login({ onLoginSuccess }) {
     setErrorMsg('')
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      const { user, memberProfile: profile, error, profileError } = await signIn(email, password)
 
       if (error) {
         setErrorMsg(error.name === 'AuthRetryableFetchError' || error.name === 'TimeoutError'
@@ -82,11 +80,6 @@ export default function Login({ onLoginSuccess }) {
           : authErrorMessage(error, lang))
         return
       }
-
-      const { data: profile, error: profileError } = await readLoginProfile(supabase
-        .from('users')
-        .select(MEMBER_PROFILE_FIELDS)
-        .eq('id', data.user.id))
 
       if (profileError || !profile) {
         setErrorMsg(en ? 'Could not load your member profile. Try again or contact an administrator.' : '未能读取会员资料，请重试；若持续发生，请联系管理员。')
@@ -99,7 +92,7 @@ export default function Login({ onLoginSuccess }) {
         return
       }
 
-      onLoginSuccess(data.user, profile)
+      onLoginSuccess(user, profile)
     } catch (err) {
       setErrorMsg(err.message === 'LOGIN_PROFILE_TIMEOUT'
         ? (en ? 'Loading your member profile timed out. Please try again.' : '读取会员资料超时，请重试。')

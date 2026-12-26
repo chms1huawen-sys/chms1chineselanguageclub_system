@@ -38,12 +38,25 @@ try {
   assert.equal(await page.evaluate(()=>localStorage.getItem('sb-xvzxewqeadppzsbczfak-auth-token')),null)
   console.log('Stalled refresh: form remains usable, invalid credentials stay denied, and reset restores normal login.')
   await context.close()
-  for (const stage of ['password', 'profile']) {
+  for (const stage of ['password', 'profile', 'session-lock', 'inactive']) {
     const testContext = await browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
     try {
       const tab = await testContext.newPage()
       const uid = '00000000-0000-4000-8000-000000000001'
-      await tab.route('**/rest/v1/users?**', () => {})
+      let profileReads = 0
+      let profileAuthorization
+      await tab.route('**/rest/v1/**', async route => {
+        const url = new URL(route.request().url())
+        if (!url.pathname.endsWith('/users') || url.searchParams.get('id') !== 'eq.' + uid) {
+          await route.fulfill({ json: [] })
+          return
+        }
+        profileReads++
+        profileAuthorization = route.request().headers().authorization
+        if (stage === 'profile') return
+        await route.fulfill({ json: { id: uid, name: 'Test Member', role: 'member', is_active: stage !== 'inactive' } })
+      })
+      await tab.route('**/auth/v1/logout**', route => route.fulfill({ status: 204 }))
       await tab.route('**/auth/v1/token**', async route => {
         if (stage === 'password') return
         await route.fulfill({ json: { access_token: 'mock-access', refresh_token: 'mock-refresh', expires_in: 3600, token_type: 'bearer', user: { id: uid } } })
@@ -52,12 +65,33 @@ try {
       await tab.locator('input[type=email]').fill('test@example.invalid')
       await tab.locator('input[type=password]').fill('mock-password')
       const submit = tab.getByRole('button', { name: '立即登录', exact: true })
+      if (stage === 'session-lock') {
+        await tab.evaluate(() => new Promise(resolve => {
+          void navigator.locks.request('lock:sb-xvzxewqeadppzsbczfak-auth-token', () => new Promise(release => {
+            window.releaseTestSessionLock = release
+            resolve()
+          }))
+        }))
+      }
       await submit.click()
-      const message = stage === 'password' ? '密码验证未能连接服务器，请检查网络后重试。' : '读取会员资料超时，请重试。'
+      if (stage === 'session-lock') {
+        await tab.getByRole('button', { name: '导航菜单', exact: true }).waitFor({ timeout: 4500 })
+        assert.equal(profileReads, 1)
+        assert.equal(profileAuthorization, 'Bearer mock-access')
+        await tab.evaluate(() => window.releaseTestSessionLock())
+        console.log('Held session lock: signed in using the returned token with one profile read.')
+        continue
+      }
+      const message = {
+        password: '密码验证未能连接服务器，请检查网络后重试。',
+        profile: '读取会员资料超时，请重试。',
+        inactive: '该账号已被停用，无法登录。',
+      }[stage]
       await tab.getByText(message, { exact: true }).waitFor({ timeout: 18000 })
       assert.ok(await submit.isEnabled())
-      assert.equal(await tab.getByRole('button', { name: '退出系统', exact: true }).count(), 0)
-      console.log(`Stalled ${stage}: stage-specific message, enabled retry, and no dashboard.`)
+      assert.equal(await tab.getByRole('button', { name: '导航菜单', exact: true }).count(), 0)
+      assert.equal(profileReads, stage === 'password' ? 0 : 1)
+      console.log(`${stage}: stage-specific message, enabled retry, and no dashboard.`)
     } finally { await testContext.close() }
   }
 } finally { await browser.close(); await server?.close() }

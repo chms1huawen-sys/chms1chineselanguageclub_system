@@ -1,6 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useEffectEvent } from 'react'
-import { supabase } from './supabaseClient'
-import { MEMBER_PROFILE_FIELDS } from './utils/memberProfile'
+import { readMemberProfile, supabase } from './supabaseClient'
 import { loadMemberShell, loadMemberLogin, preloadMemberEntry } from './utils/memberModules'
 const Login = lazy(loadMemberLogin)
 const Blog = lazy(() => import('./pages/Blog'))
@@ -21,6 +20,8 @@ export default function App() {
   }, [])
   const blogRedirecting = useRef(false)
   const profileRequests = useRef(new Map())
+  const passwordLoginPending = useRef(false)
+  const profileEpoch = useRef(0)
   const [hash, setHash] = useState(window.location.hash)
   const [publicRoute, setPublicRoute] = useState(window.location.pathname + window.location.search)
   useEffect(() => {
@@ -130,57 +131,66 @@ export default function App() {
     localStorage.setItem('cls_lang', next)
   }
 
-  async function fetchProfile(uid) {
+  async function fetchProfile(session, epoch) {
     try {
-      const { data, error } = await supabase.from('users').select(MEMBER_PROFILE_FIELDS).eq('id', uid).single()
-
-      if (error || !data) {
+      let result = await readMemberProfile(session)
+      if (profileEpoch.current !== epoch) return
+      if (result.error || !result.data) {
         await new Promise(resolve => setTimeout(resolve, 800))
-        const { data: retryData, error: retryError } = await supabase.from('users').select(MEMBER_PROFILE_FIELDS).eq('id', uid).single()
-        if (retryError || !retryData) throw new Error('Profile could not be fetched.')
-        if (!retryData.is_active) throw new Error('User deactivated.')
-        setProfile(retryData)
-      } else {
-        if (!data.is_active) throw new Error('User deactivated.')
-        setProfile(data)
+        if (profileEpoch.current !== epoch) return
+        result = await readMemberProfile(session)
       }
+      if (profileEpoch.current !== epoch) return
+      const { data, error } = result
+      if (error || !data) throw new Error('Profile could not be fetched.')
+      if (!data.is_active) throw new Error('User deactivated.')
+      setProfile(data)
     } catch (err) {
+      if (profileEpoch.current !== epoch) return
       console.error('Profile fetch failed:', err.message)
-      await supabase.auth.signOut()
       setUser(null)
       setProfile(null)
+      if (err.message === 'LOGIN_PROFILE_TIMEOUT') setSessionFailed(true)
+      else void supabase.auth.signOut().catch(() => {})
     } finally {
-      setLoading(false)
+      if (profileEpoch.current === epoch) setLoading(false)
     }
   }
 
-  const syncFetchProfile = useEffectEvent(uid => {
-    if (!profileRequests.current.has(uid)) {
-      const request = fetchProfile(uid).finally(() => profileRequests.current.delete(uid))
-      profileRequests.current.set(uid, request)
+  const syncFetchProfile = useEffectEvent(session => {
+    const key = `${profileEpoch.current}:${session.user.id}`
+    if (!profileRequests.current.has(key)) {
+      const request = fetchProfile(session, profileEpoch.current).finally(() => profileRequests.current.delete(key))
+      profileRequests.current.set(key, request)
     }
-    return profileRequests.current.get(uid)
   })
 
   useEffect(() => {
     let active = true
+    const initialEpoch = profileEpoch.current
     supabase.auth.getSession().then(({ data: { session }, error }) => {
-      if (!active) return
+      if (!active || profileEpoch.current !== initialEpoch || passwordLoginPending.current) return
       if (error) { setSessionFailed(true); return }
       if (session) {
         setUser(session.user)
-        syncFetchProfile(session.user.id)
+        syncFetchProfile(session)
       } else {
         setLoading(false)
       }
-    }).catch(() => { if (active) setSessionFailed(true) })
+    }).catch(() => { if (active && profileEpoch.current === initialEpoch) setSessionFailed(true) })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
-        setUser(session.user)
-        // Supabase requests must start after the auth callback releases its session lock.
-        setTimeout(() => { if (active) syncFetchProfile(session.user.id) }, 0)
+        // Explicit sign-in owns its profile read; auth events only restore existing sessions.
+        if (passwordLoginPending.current) return
+        const epoch = profileEpoch.current
+        setTimeout(() => {
+          if (!active || epoch !== profileEpoch.current || passwordLoginPending.current) return
+          setUser(session.user)
+          syncFetchProfile(session)
+        }, 0)
       } else {
+        if (event === 'SIGNED_OUT' || !passwordLoginPending.current) profileEpoch.current++
         setUser(null)
         setProfile(null)
         setLoading(false)
@@ -190,6 +200,19 @@ export default function App() {
     return () => { active = false; subscription.unsubscribe() }
   }, [])
 
+  const signIn = async (email, password) => {
+    passwordLoginPending.current = true
+    const epoch = ++profileEpoch.current
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) return { error }
+      const { data: memberProfile, error: profileError } = await readMemberProfile(data.session)
+      if (epoch !== profileEpoch.current) return { profileError: true }
+      return { user: data.user, memberProfile, profileError }
+    } finally {
+      passwordLoginPending.current = false
+    }
+  }
 
   const handleLoginSuccess = (authUser, userProfile) => {
     setUser(authUser)
@@ -234,7 +257,7 @@ export default function App() {
       {!recoveringSession && user && profile ? (
         <MemberShell profile={profile} onLogout={handleLogout} lang={lang} setLang={setLang} onProfileUpdate={setProfile} />
       ) : (
-        <Login onLoginSuccess={handleLoginSuccess} />
+        <Login signIn={signIn} onLoginSuccess={handleLoginSuccess} />
       )}
     </Suspense>
   )
