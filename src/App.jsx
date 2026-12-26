@@ -9,6 +9,7 @@ const BlogAdminShell = lazy(() => import('./pages/BlogAdminShell'))
 import { safeBlogReturn } from './utils/blog'
 import PageLoading from './components/PageLoading'
 import MemberDomainNotice from './components/MemberDomainNotice'
+import { clearLocalMemberSession } from './utils/memberSessionRecovery'
 import { showForegroundPush, withPushTimeout } from './utils/pushRuntime'
 import { navigateMemberLink, navigatePublicLink } from './utils/publicNavigation'
 import { publicHomeUrl } from './utils/pwaLaunch'
@@ -91,6 +92,12 @@ export default function App() {
     }
   }, [profile?.id, profile?.is_active])
   const [loading, setLoading] = useState(true)
+  const [sessionFailed, setSessionFailed] = useState(false)
+  useEffect(() => {
+    if (!loading) return
+    const timer = setTimeout(() => setSessionFailed(true), 15000)
+    return () => clearTimeout(timer)
+  }, [loading])
   // Global bilingual state — persisted to localStorage
   const [lang, setLangState] = useState(() => localStorage.getItem('cls_lang') || 'zh')
   const memberSurface = hash.startsWith('#/')
@@ -156,19 +163,23 @@ export default function App() {
   })
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    let active = true
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (!active) return
+      if (error) { setSessionFailed(true); return }
       if (session) {
         setUser(session.user)
         syncFetchProfile(session.user.id)
       } else {
         setLoading(false)
       }
-    })
+    }).catch(() => { if (active) setSessionFailed(true) })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         setUser(session.user)
-        syncFetchProfile(session.user.id)
+        // Supabase requests must start after the auth callback releases its session lock.
+        setTimeout(() => { if (active) syncFetchProfile(session.user.id) }, 0)
       } else {
         setUser(null)
         setProfile(null)
@@ -176,7 +187,7 @@ export default function App() {
       }
     })
 
-    return () => { subscription.unsubscribe() }
+    return () => { active = false; subscription.unsubscribe() }
   }, [])
 
 
@@ -204,6 +215,7 @@ export default function App() {
   if (!memberSurface) return <Suspense fallback={<PageLoading lang={lang} fullPage />}><Blog key={publicRoute} profile={profile} lang={lang} setLang={setLang} /><BlogAnalyticsConsent lang={lang} /></Suspense>
 
   if (loading || (user && profile && hash.startsWith('#/login?') && new URLSearchParams(hash.split('?')[1]).has('return'))) {
+    if (sessionFailed) return <div className="page-loading page-loading-full"><section role="alert" style={{ maxWidth: 480, padding: 24 }}><h1>{lang === 'zh' ? '登入连接未能完成' : 'Sign-in connection did not finish'}</h1><p>{lang === 'zh' ? '会话读取或网络请求等待过久。你可以重新连接；若仍无法进入，可清除本浏览器的登入状态后重新登入，不会删除会员资料、作品或系统记录。' : 'Session or network requests took too long. Retry, or reset this browser’s sign-in state. Member data and records will not be deleted.'}</p><div className="member-domain-notice"><button onClick={() => location.reload()}>{lang === 'zh' ? '重新连接' : 'Retry'}</button><button onClick={() => { try { clearLocalMemberSession(import.meta.env.VITE_SUPABASE_URL, localStorage); location.reload() } catch { window.alert(lang === 'zh' ? '无法重置登入状态，请使用浏览器的无痕窗口重试。' : 'Could not reset sign-in. Try a private window.') } }}>{lang === 'zh' ? '重置本机登入' : 'Reset browser sign-in'}</button><a href={publicHomeUrl()}>{lang === 'zh' ? '返回首页' : 'Home'}</a></div></section></div>
     return <PageLoading lang={lang} fullPage />
   }
 
