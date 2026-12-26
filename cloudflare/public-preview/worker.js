@@ -48,6 +48,27 @@ export function createPreviewWorker({ now = Date.now, fetchOrigin = fetch } = {}
       const url = new URL(request.url)
       const formal = url.origin === PUBLIC_ORIGIN
       const indexable = formal && env.PUBLIC_SITE_INDEXABLE === 'true'
+      if (formal && url.pathname === '/api/blog-public' && request.method === 'POST') {
+        if (request.headers.get('Origin') !== PUBLIC_ORIGIN) return reply(null, 403)
+        const token = request.headers.get('Authorization')
+        if (!token?.startsWith('Bearer ') || token.length > 8192) return reply(null, 401)
+        try {
+          // The fixed publisher still validates the caller and blog-manager permission.
+          const upstream = await fetchOrigin(ORIGIN + '/api/blog-public', {
+            method: 'POST', headers: { Authorization: token }, redirect: 'manual', signal: AbortSignal.timeout(55000),
+          })
+          if (!upstream.ok) {
+            const status = [401, 403, 429].includes(upstream.status) ? upstream.status : 503
+            const retryAfter = upstream.headers.get('Retry-After')
+            return reply(null, status, 'application/json', status === 429 && retryAfter ? { 'Retry-After': retryAfter } : {})
+          }
+          const result = await upstream.json()
+          if (result.synced !== true) return reply(null, 503)
+          cached = null
+          until = 0
+          return reply(JSON.stringify({ synced: true }), 200, 'application/json')
+        } catch { return reply(null, 503) }
+      }
       const respond = (body, status = 200, type = 'text/html; charset=utf-8', extra = {}) => reply(body, status, type, {
         ...(indexable && status < 400 ? { 'X-Robots-Tag': url.searchParams.has('q') ? 'noindex, follow' : 'index, follow' } : {}), ...extra,
       })

@@ -21,7 +21,7 @@ const pack = (data, now) => {
   const snapshot = makePublicSnapshot(data, now)
   return { ...snapshot, publicPreview: buildPublicPreview(snapshot, template, project, origin, { publicOrigin: 'https://chms1clc.org' }) }
 }
-function setup() {
+function setup(fetchOrigin = async () => new Response('<html>Member</html>', { headers: { 'Content-Type': 'text/html' } })) {
   let clock = Date.parse('2026-10-16T14:00:00Z')
   let data = pack(input, clock)
   let corrupt = false
@@ -38,9 +38,41 @@ function setup() {
     },
     ASSETS: { fetch: async () => { assets++; return new Response('Old static page', { status: 404 }) } },
   }
-  const worker = createPreviewWorker({ now: () => clock, fetchOrigin: async () => new Response('<html>Member</html>', { headers: { 'Content-Type': 'text/html' } }) })
-  return { worker, env, objects, assets: () => assets, set: value => { clock += 16000; data = pack(value, clock) }, corrupt: () => { clock += 16000; corrupt = true }, request: path => worker.fetch(new Request('https://preview.example' + path), env) }
+  const worker = createPreviewWorker({ now: () => clock, fetchOrigin })
+  return { worker, env, objects, assets: () => assets, set: (value, advance = 16000) => { clock += advance; data = pack(value, clock) }, corrupt: () => { clock += 16000; corrupt = true }, request: path => worker.fetch(new Request('https://preview.example' + path), env) }
 }
+
+test('manual sync forwards only the caller token to the existing publisher and refreshes the public copy', async () => {
+  const site = 'https://chms1clc.org'
+  let calls = 0, upstreamStatus = 403
+  const state = setup(async (url, init) => {
+    calls++
+    assert.equal(url, origin + '/api/blog-public')
+    assert.equal(init.method, 'POST')
+    assert.equal(init.redirect, 'manual')
+    assert.deepEqual(init.headers, { Authorization: 'Bearer fixture' })
+    if (upstreamStatus !== 200) return new Response(null, { status: upstreamStatus })
+    state.set({ ...input, settings: { title: 'Synced title', content: {} } }, 0)
+    return Response.json({ synced: true })
+  })
+  const post = (host, originHeader, token) => state.worker.fetch(new Request(host + '/api/blog-public', {
+    method: 'POST', headers: { Origin: originHeader, Cookie: 'not-forwarded', ...(token ? { Authorization: token } : {}) },
+  }), state.env)
+  assert.equal((await post(site, 'https://other.example', 'Bearer fixture')).status, 403)
+  assert.equal((await post(site, site)).status, 401)
+  assert.equal((await post('https://preview.example', site, 'Bearer fixture')).status, 405)
+  assert.equal(calls, 0)
+  assert.equal((await post(site, site, 'Bearer fixture')).status, 403)
+  upstreamStatus = 302
+  assert.equal((await post(site, site, 'Bearer fixture')).status, 503)
+  assert.equal((await (await state.request('/api/blog-public')).json()).settings.title, 'Club')
+  upstreamStatus = 200
+  const synced = await post(site, site, 'Bearer fixture')
+  assert.equal(synced.status, 200)
+  assert.equal(synced.headers.get('Cache-Control'), 'no-store')
+  assert.deepEqual(await synced.json(), { synced: true })
+  assert.equal((await (await state.request('/api/blog-public')).json()).settings.title, 'Synced title')
+})
 
 test('published pages, data, labels and settings switch together; drafts and member data never export', async () => {
   const state = setup()
