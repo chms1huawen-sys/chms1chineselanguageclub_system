@@ -1,4 +1,5 @@
 import { createElement as h, Fragment } from 'react'
+import { socialEmbed } from './socialEmbed.js'
 
 export function plainDocument(text = '') {
   return { type: 'doc', content: String(text).replace(/\r\n?/g, '\n').split('\n').map(text => ({
@@ -12,12 +13,18 @@ const color = value => /^#[\da-f]{6}$/i.test(value || '') ? value : undefined
 const href = value => { try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : undefined } catch { return undefined } }
 
 // Render only the document vocabulary we support; never render stored HTML or arbitrary attributes.
-export function richBody(document, fallback = '', Image, media = []) {
+export function richBody(document, fallback = '', Image, media = [], Embed, en = false) {
   const root = document?.type === 'doc' ? document : plainDocument(fallback)
   let count = 0
   function render(node, key, depth = 0) {
     if (!node || depth > 40 || ++count > 20000) return null
     const attrs = node.attrs || {}
+    if (Embed && depth === 1 && node.type === 'paragraph' && node.content?.length === 1) {
+      const child = node.content[0]
+      const link = child?.type === 'text' && Array.isArray(child.marks) && child.marks.find(mark => mark?.type === 'link')?.attrs?.href
+      const embed = link && child.text === link && socialEmbed(link)
+      if (embed) return h(Embed, { key: key + ':' + embed.url, embed, en })
+    }
     if (node.type === 'text') {
       let text = String(node.text || '')
       for (const mark of (Array.isArray(node.marks) ? node.marks : []).slice(0, 12)) {

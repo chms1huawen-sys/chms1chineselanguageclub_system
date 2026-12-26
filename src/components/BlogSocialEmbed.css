@@ -1,0 +1,10 @@
+.blog-article .blog-social-embed { margin: 24px auto; width: min(100%, 680px); }
+.blog-article .blog-social-embed-post { width: min(100%, 540px); }
+.blog-social-embed-load, .blog-social-embed-frame { display: block; box-sizing: border-box; width: 100%; border-radius: 8px; aspect-ratio: 16 / 9; min-height: 200px; }
+.blog-social-embed-load { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; border: 1px solid #bdd7ec; background: #e7f3ff; color: #244c67; font: inherit; font-weight: 700; cursor: pointer; }
+.blog-social-embed-load:active { background: #cee6fb; }
+.blog-social-embed-load:focus-visible { outline: 2px solid #244c67; outline-offset: 2px; }
+.blog-social-embed-frame { border: 0; background: #f0f7ff; }
+.blog-social-embed-post .blog-social-embed-frame { aspect-ratio: auto; height: clamp(500px, 80dvh, 720px); }
+.blog-social-embed figcaption { margin-top: 8px; }
+.blog-social-embed figcaption a { display: inline-flex; align-items: center; gap: 6px; }

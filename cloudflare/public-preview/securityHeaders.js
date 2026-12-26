@@ -1,4 +1,5 @@
 const source = 'https://chms1chineselanguageclubsystem.vercel.app'
+const baseFrameSource = 'frame-src https://*.firebaseapp.com'
 
 export const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
@@ -14,7 +15,7 @@ export const securityHeaders = {
     "img-src 'self' https: data: blob:",
     `connect-src 'self' ${source} https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com`,
     "worker-src 'self' blob:",
-    'frame-src https://*.firebaseapp.com',
+    baseFrameSource,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -22,3 +23,6 @@ export const securityHeaders = {
     'upgrade-insecure-requests',
   ].join('; '),
 }
+
+export const articleFramePolicy = policy => policy.replace(baseFrameSource, baseFrameSource +
+  ' https://www.youtube-nocookie.com https://www.facebook.com https://www.instagram.com')

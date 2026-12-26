@@ -18,12 +18,23 @@ const snapshot = linked.length ? actual : {
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 const uid = '00000000-0000-4000-8000-000000000023'
 const album = 'https://drive.google.com/drive/folders/fixture-album'
+const live = process.env.LIVE_DRIVE_TEST === '1'
+const embeds = [
+  ['YouTube', 'https://youtu.be/abcdefghijk', 'https://www.youtube-nocookie.com'],
+  ['Facebook', 'https://www.facebook.com/watch/?v=123456789', 'https://www.facebook.com'],
+  ['Instagram', 'https://www.instagram.com/p/Fixture123/', 'https://www.instagram.com'],
+]
+if (!live) snapshot.posts = snapshot.posts.map(post => post.id === event.id ? {
+  ...post,
+  body_document: { type: 'doc', content: embeds.map(([, url]) => ({ type: 'paragraph', content: [{ type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] }] })) },
+} : post)
 try {
   for (const [mode, width] of [['guest', 390], ['linked', 1440], ['missing', 390], ['invalid', 390]]) {
     const context = await browser.newContext({ viewport: { width, height: 850 }, serviceWorkers: 'block' })
     try {
       const page = await context.newPage()
       let extras = 0
+      let playerRequests = 0
       if (mode !== 'guest') await page.addInitScript(({ uid }) => {
         localStorage.setItem('sb-xvzxewqeadppzsbczfak-auth-token', JSON.stringify({
           access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid },
@@ -39,10 +50,15 @@ try {
             extras++
             return route.fulfill({ json: { active: true, links: [{ id: 'fixture', label: 'Fixture member link', url: 'https://example.com/', visibility: 'member' }], drive_url: mode === 'linked' ? album : mode === 'invalid' ? 'https://example.com/not-drive' : null } })
           }
+          if (live) return route.continue()
           if (pathname.startsWith('/blog/') || pathname === '/') return route.fulfill({ path: 'dist/index.html', contentType: 'text/html; charset=utf-8' })
           if (/^\/(?:assets\/[\w.-]+|app-launch\.js)$/.test(pathname)) {
             return route.fulfill({ body: await readFile('dist' + pathname), contentType: pathname.endsWith('.css') ? 'text/css' : 'application/javascript' })
           }
+        }
+        if (embeds.some(([, , source]) => origin === source)) {
+          playerRequests++
+          return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Simulated provider</title>' })
         }
         if (hostname.endsWith('.supabase.co')) {
           if (pathname === '/auth/v1/user') return route.fulfill({ json: { id: uid } })
@@ -56,6 +72,17 @@ try {
       if (mode === 'guest') {
         await page.getByRole('link', { name: '会员登入后下载原图' }).waitFor()
         assert.equal(extras, 0)
+        if (!live) {
+          assert.equal(playerRequests, 0)
+          for (const [platform, , source] of embeds) {
+            const request = page.waitForRequest(url => new URL(url.url()).origin === source)
+            await page.getByRole('button', { name: new RegExp('加载 ' + platform) }).click()
+            await request
+            assert.equal(await page.locator(`iframe[title="${platform}"]`).count(), 1)
+          }
+          assert.equal(playerRequests, 3)
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+        }
         await page.goto(PUBLIC_ORIGIN + '/?q=')
         const select = page.getByLabel('标签', { exact: true })
         await select.getByRole('option', { name: '#' + tag.name }).waitFor({ state: 'attached' })

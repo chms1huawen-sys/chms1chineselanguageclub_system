@@ -1,4 +1,4 @@
-import { securityHeaders } from './securityHeaders.js'
+import { articleFramePolicy, securityHeaders } from './securityHeaders.js'
 import { SOURCE_ORIGIN, PUBLIC_ORIGIN } from '../../src/utils/siteOrigins.js'
 import { createCmsHandler, publishDueCms } from './cms.js'
 import { memberResource, serveMemberResource } from './memberOrigin.js'
@@ -119,7 +119,10 @@ export function createPreviewWorker({ now = Date.now, fetchOrigin = fetch } = {}
           const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + Object.keys(pages).map(route => `<url><loc>${escapeXml((formal ? PUBLIC_ORIGIN : ORIGIN) + route)}</loc></url>`).join('') + '</urlset>'
           return respond(request.method === 'HEAD' ? null : xml, 200, 'application/xml; charset=utf-8', version)
         }
-        if (Object.hasOwn(pages, path)) return respond(request.method === 'HEAD' ? null : formal ? withFormalFavicon(pages[path]) : pages[path], 200, 'text/html; charset=utf-8', version)
+        if (Object.hasOwn(pages, path)) return respond(request.method === 'HEAD' ? null : formal ? withFormalFavicon(pages[path]) : pages[path], 200, 'text/html; charset=utf-8', {
+          ...version,
+          ...(/^\/blog\/[a-z0-9-]+$/.test(path) ? { 'Content-Security-Policy': articleFramePolicy(securityHeaders['Content-Security-Policy']) } : {}),
+        })
         if (path.startsWith('/api/') || path.startsWith('/blog/')) return reply(null, 404)
         const asset = await env.ASSETS.fetch(request)
         const result = new Response(asset.body, asset)

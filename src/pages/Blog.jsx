@@ -17,6 +17,8 @@ import '../components/BlogBodyTypography.css'
 import './BlogUi.css'
 import BookPurchase from '../components/BookPurchase'
 import BlogHero from '../components/BlogHero'
+import BlogSocialEmbed from '../components/BlogSocialEmbed'
+import { socialEmbed } from '../utils/socialEmbed'
 import { readBlogBootstrap, readBlogArticleBootstrap, publicBlogSettings } from '../utils/blogBootstrap'
 import { SITE_NAME, MEMBER_NAME, siteName, pageTitle } from '../utils/siteBrand'
 import { safeSocialLink } from '../utils/socialLink'
@@ -73,6 +75,7 @@ export function BlogImage({ path, alt = '', crop, ...props }) {
 }
 
 export function ArticleContent({ post, media = [], onPhoto, en = false, tagLibrary = [] }) {
+  const video = socialEmbed(post.video_url)
   const gallery = galleryPreview(media, post.cover_path)
   const coverIndex = media.findIndex(photo => photo.path === post.cover_path)
   const coverCaption = media[coverIndex]?.caption || post.credit || post.title
@@ -84,8 +87,8 @@ export function ArticleContent({ post, media = [], onPhoto, en = false, tagLibra
       </header>
     {post.cover_path && <figure className="blog-cover-figure" style={{ width: `${photoWidth(media[coverIndex]?.width_percent)}%` }}>{coverIndex >= 0 && onPhoto ? <button className="blog-cover-viewer" aria-label={en ? 'View cover photo' : '查看封面大图'} onClick={() => onPhoto(coverIndex)}>{coverImage}</button> : coverImage}<figcaption>{coverCaption}</figcaption></figure>}
     {post.content_type === 'publication' && <BookDetails details={post.book_details || {}} en={en} />}
-    <div className="blog-prose">{richBody(post.body_document, post.body, BlogImage, media)}</div>
-    {webLink(post.video_url) && <p className="blog-prose"><a href={webLink(post.video_url)} target="_blank" rel="noopener noreferrer">{en ? 'Watch video' : '观看影片'} <ExternalLink size={16} /></a></p>}
+    <div className="blog-prose">{richBody(post.body_document, post.body, BlogImage, media, BlogSocialEmbed, en)}</div>
+    {video ? <BlogSocialEmbed key={video.url} embed={video} en={en} /> : webLink(post.video_url) && <p className="blog-prose"><a href={webLink(post.video_url)} target="_blank" rel="noopener noreferrer">{en ? 'Watch video' : '观看影片'} <ExternalLink size={16} /></a></p>}
     {!!gallery.photos.length && <div className={`blog-gallery blog-photo-collage count-${gallery.photos.length}`}>{gallery.photos.map(({ photo, index }, tile) => <figure key={photo.id || index}><button type="button" onClick={() => onPhoto?.(index)} aria-label={tile === 3 && gallery.remaining ? (en ? `View photos, ${gallery.remaining} more` : `查看相册，另有 ${gallery.remaining} 张照片`) : photo.caption || `照片 / Photo ${index + 1}`}><BlogImage path={photo.path} crop={photo.crop} alt={photo.caption || post.title} loading="lazy" />{tile === 3 && gallery.remaining > 0 && <span className="blog-photo-more">+{gallery.remaining}</span>}</button>{photo.caption?.trim() && <figcaption>{photo.caption}</figcaption>}</figure>)}</div>}
     {post.behind_scenes && <section className="blog-prose"><h2>{en ? 'Behind the scenes' : '幕后花絮'}</h2><p>{text(post.behind_scenes)}</p></section>}
     {!!postTags(post, tagLibrary).length && <div className="blog-tags">{postTags(post, tagLibrary).map(tag => <a key={tag.id} style={{ color: safeColor(tag.color) }} href={`${sectionOf(post.content_type).path}?tag=${encodeURIComponent(tag.name)}#articles`}>{tag.icon} {tag.name}</a>)}</div>}

@@ -1,4 +1,5 @@
 import { SOURCE_ORIGIN, PUBLIC_ORIGIN } from '../../src/utils/siteOrigins.js'
+import { articleFramePolicy } from './securityHeaders.js'
 
 // Only fixed member resources are proxied. No user-selected upstream or credentials.
 export function memberResource(path, url) {
@@ -22,6 +23,9 @@ export async function serveMemberResource(request, kind, fetchOrigin) {
     headers.set('Cache-Control', 'private, no-store')
     headers.set('X-Robots-Tag', 'noindex, nofollow')
     headers.set('X-Content-Type-Options', 'nosniff')
+    if (/^\/blog\/[a-z0-9-]+$/.test(url.pathname) && headers.has('Content-Security-Policy')) {
+      headers.set('Content-Security-Policy', articleFramePolicy(headers.get('Content-Security-Policy')))
+    }
     const location = headers.get('Location')
     if (location) {
       const destination = new URL(location, SOURCE_ORIGIN)
