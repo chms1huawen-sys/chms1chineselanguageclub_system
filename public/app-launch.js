@@ -13,6 +13,18 @@
   document.addEventListener('click', memberBoundary, true)
   document.addEventListener('auxclick', memberBoundary, true)
   const url = new URL(window.location.href)
+  const legacyMember = url.origin === 'https://chms1chineselanguageclubsystem.vercel.app' &&
+    (/^\/member\/?$/.test(url.pathname) || (url.pathname === '/' && url.hash.startsWith('#/')))
+  if (legacyMember) {
+    const styles = document.createElement('link')
+    styles.rel = 'stylesheet'
+    styles.href = '/legacy-member-update.css'
+    document.head.append(styles)
+    const notice = document.createElement('script')
+    notice.charset = 'utf-8'
+    notice.src = '/legacy-member-update.js'
+    document.head.append(notice)
+  }
   if (url.hash.startsWith('#/') || /^\/member\/?$/.test(url.pathname)) {
     document.documentElement.setAttribute('data-member-launch', '')
     if (url.pathname === '/' || /^\/member\/?$/.test(url.pathname)) {

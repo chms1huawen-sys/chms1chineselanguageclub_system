@@ -1,0 +1,32 @@
+.legacy-member-update {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 24px;
+  border: 1px solid #b9ccd9;
+  border-radius: 8px;
+  background: #fff;
+  color: #23425a;
+  font: 15px/1.65 system-ui, sans-serif;
+}
+.legacy-member-update::backdrop { background: rgb(17 35 50 / 55%); }
+.legacy-member-update h2 { margin: 0 0 12px; font-size: 22px; line-height: 1.3; }
+.legacy-member-update p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.legacy-member-update form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.legacy-member-update button, .legacy-member-update a {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #50718a;
+  border-radius: 6px;
+  background: #fff;
+  color: #23425a;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.legacy-member-update a { background: #245b7d; color: #fff; }
+.legacy-member-update :focus-visible { outline: 2px solid #245b7d; outline-offset: 2px; }
