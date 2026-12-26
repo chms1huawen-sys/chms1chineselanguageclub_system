@@ -194,6 +194,8 @@ export default function App() {
   const handleLoginSuccess = (authUser, userProfile) => {
     setUser(authUser)
     setProfile(userProfile)
+    setSessionFailed(false)
+    setLoading(false)
   }
 
   const handleLogout = async () => {
@@ -214,15 +216,22 @@ export default function App() {
   if (window.location.pathname === '/blog-admin' || hash === '#/blog-management') return <Suspense fallback={<PageLoading lang={lang} fullPage />}><BlogAdminShell profile={profile} loading={loading} lang={lang} setLang={setLang} /></Suspense>
   if (!memberSurface) return <Suspense fallback={<PageLoading lang={lang} fullPage />}><Blog key={publicRoute} profile={profile} lang={lang} setLang={setLang} /><BlogAnalyticsConsent lang={lang} /></Suspense>
 
-  if (loading || (user && profile && hash.startsWith('#/login?') && new URLSearchParams(hash.split('?')[1]).has('return'))) {
-    if (sessionFailed) return <div className="page-loading page-loading-full"><section role="alert" style={{ maxWidth: 480, padding: 24 }}><h1>{lang === 'zh' ? '登入连接未能完成' : 'Sign-in connection did not finish'}</h1><p>{lang === 'zh' ? '会话读取或网络请求等待过久。你可以重新连接；若仍无法进入，可清除本浏览器的登入状态后重新登入，不会删除会员资料、作品或系统记录。' : 'Session or network requests took too long. Retry, or reset this browser’s sign-in state. Member data and records will not be deleted.'}</p><div className="member-domain-notice"><button onClick={() => location.reload()}>{lang === 'zh' ? '重新连接' : 'Retry'}</button><button onClick={() => { try { clearLocalMemberSession(import.meta.env.VITE_SUPABASE_URL, localStorage); location.reload() } catch { window.alert(lang === 'zh' ? '无法重置登入状态，请使用浏览器的无痕窗口重试。' : 'Could not reset sign-in. Try a private window.') } }}>{lang === 'zh' ? '重置本机登入' : 'Reset browser sign-in'}</button><a href={publicHomeUrl()}>{lang === 'zh' ? '返回首页' : 'Home'}</a></div></section></div>
+  const recoveringSession = loading && sessionFailed
+  if ((loading && !sessionFailed) || (user && profile && hash.startsWith('#/login?') && new URLSearchParams(hash.split('?')[1]).has('return'))) {
     return <PageLoading lang={lang} fullPage />
   }
 
   return (
     <Suspense fallback={<PageLoading lang={lang} fullPage />}>
       <MemberDomainNotice />
-      {user && profile ? (
+      {recoveringSession && <aside className="member-domain-notice" role="status">
+        <span>{lang === 'zh' ? '无法恢复先前的登入状态，请重新登入。' : 'Could not restore your session. Please sign in again.'}</span>
+        <button onClick={() => {
+          try { clearLocalMemberSession(import.meta.env.VITE_SUPABASE_URL, localStorage); location.reload() }
+          catch { window.alert(lang === 'zh' ? '无法重置登入状态，请使用浏览器的无痕窗口重试。' : 'Could not reset sign-in. Try a private window.') }
+        }}>{lang === 'zh' ? '重置本机登入' : 'Reset browser sign-in'}</button>
+      </aside>}
+      {!recoveringSession && user && profile ? (
         <MemberShell profile={profile} onLogout={handleLogout} lang={lang} setLang={setLang} onProfileUpdate={setProfile} />
       ) : (
         <Login onLoginSuccess={handleLoginSuccess} />
