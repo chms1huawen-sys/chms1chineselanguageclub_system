@@ -1,11 +1,13 @@
 export const LOGIN_TIMEOUT_MS = 12000
 
-// Abort password requests rather than letting a timed-out request sign in later.
+// Bound password submission and explicit user verification without changing refresh behavior.
 export function memberAuthFetch(projectUrl, request = globalThis.fetch, timeoutMs = LOGIN_TIMEOUT_MS) {
   const endpoint = new URL('/auth/v1/token', projectUrl)
   return (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input.url ?? input.href)
-    if (url.origin !== endpoint.origin || url.pathname !== endpoint.pathname || url.searchParams.get('grant_type') !== 'password') return request(input, init)
+    const password = url.pathname === endpoint.pathname && url.searchParams.get('grant_type') === 'password'
+    const verifyUser = url.pathname === '/auth/v1/user' && (init?.method ?? input?.method ?? 'GET') === 'GET'
+    if (url.origin !== endpoint.origin || (!password && !verifyUser)) return request(input, init)
     const timeout = AbortSignal.timeout(timeoutMs)
     const original = init?.signal ?? input?.signal
     return request(input, { ...init, signal: original ? AbortSignal.any([original, timeout]) : timeout })

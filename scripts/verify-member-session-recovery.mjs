@@ -25,7 +25,7 @@ try {
     expires_in:3600,token_type:'bearer',user:{id:'00000000-0000-4000-8000-000000000000'},
   })))
   await page.reload()
-  await page.getByText('无法恢复先前的登入状态，请重新登入。',{exact:true}).waitFor({timeout:22000})
+  await page.getByText('正在自动恢复登入状态…',{exact:true}).waitFor({timeout:6000})
   assert.equal(new URL(page.url()).origin,origin)
   await page.locator('input[type=email]').fill('test@example.invalid')
   await page.locator('input[type=password]').fill('mock-password')
@@ -33,11 +33,71 @@ try {
   await page.getByText('邮箱或密码不正确，请重新输入。',{exact:true}).waitFor()
   assert.equal(signInAttempts,1)
   assert.equal(await page.getByRole('button',{name:'退出系统',exact:true}).count(),0)
-  await page.getByRole('button',{name:'重置本机登入',exact:true}).click()
-  await page.getByRole('button',{name:'立即登录',exact:true}).waitFor({timeout:15000})
-  assert.equal(await page.evaluate(()=>localStorage.getItem('sb-xvzxewqeadppzsbczfak-auth-token')),null)
-  console.log('Stalled refresh: form remains usable, invalid credentials stay denied, and reset restores normal login.')
+  assert.equal(await page.evaluate(()=>!!localStorage.getItem('sb-xvzxewqeadppzsbczfak-auth-token')),true)
+  console.log('Stalled refresh: form available promptly, invalid credentials denied, saved session preserved.')
   await context.close()
+  for (const state of ['empty', 'valid', 'retry', 'expired', 'inactive', 'identity-mismatch']) {
+    const browserContext = await browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
+    try {
+      const tab = await browserContext.newPage()
+      const uid = '00000000-0000-4000-8000-000000000002'
+      let verificationAttempts = 0
+      let profileReads = 0
+      let refreshes = 0
+      let logout = false
+      await tab.addInitScript(({ state, uid }) => {
+        const key = 'sb-xvzxewqeadppzsbczfak-auth-token'
+        if (state !== 'empty') localStorage.setItem(key, JSON.stringify({
+          access_token: 'saved-access', refresh_token: 'saved-refresh', expires_in: 3600,
+          expires_at: state === 'expired' ? 1 : Math.floor(Date.now() / 1000) + 3600, user: { id: uid },
+        }))
+        if (state !== 'expired' && state !== 'inactive') void navigator.locks.request('lock:' + key, () => new Promise(resolve => { window.releaseStartupLock = resolve }))
+      }, { state, uid })
+      await tab.route('**/auth/v1/token**', async route => {
+        refreshes++
+        assert.equal(state, 'expired')
+        await route.fulfill({ json: { access_token: 'refreshed-access', refresh_token: 'new-refresh', expires_in: 3600, user: { id: uid } } })
+      })
+      await tab.route('**/auth/v1/user**', async route => {
+        assert.equal(route.request().headers().authorization, 'Bearer saved-access')
+        verificationAttempts++
+        if (state === 'retry' && verificationAttempts === 1) return route.abort()
+        await route.fulfill({ json: { id: state === 'identity-mismatch' ? 'another-member' : uid } })
+      })
+      await tab.route('**/auth/v1/logout**', route => { logout = true; return route.fulfill({ status: 204 }) })
+      await tab.route('**/rest/v1/**', async route => {
+        const url = new URL(route.request().url())
+        if (!url.pathname.endsWith('/users') || url.searchParams.get('id') !== 'eq.' + uid) return route.fulfill({ json: [] })
+        profileReads++
+        assert.equal(route.request().headers().authorization, state === 'expired' ? 'Bearer refreshed-access' : 'Bearer saved-access')
+        await route.fulfill({ json: { id: uid, name: 'Test Member', role: 'member', is_active: state !== 'inactive' } })
+      })
+      await tab.goto(origin + '/member#/')
+      const form = tab.getByRole('button', { name: '立即登录', exact: true })
+      const dashboard = tab.getByRole('button', { name: '导航菜单', exact: true })
+      if (state === 'retry') {
+        await form.waitFor({ timeout: 5000 })
+        assert.equal(await tab.evaluate(() => !!localStorage.getItem('sb-xvzxewqeadppzsbczfak-auth-token')), true)
+        await tab.evaluate(() => window.dispatchEvent(new Event('online')))
+      }
+      if (['valid', 'expired', 'retry'].includes(state)) {
+        await dashboard.waitFor({ timeout: 6000 })
+        assert.equal(await form.count(), 0)
+        assert.equal(profileReads, 1)
+        if (state !== 'expired') {
+          assert.equal(verificationAttempts, state === 'retry' ? 2 : 1)
+          await tab.evaluate(() => window.releaseStartupLock())
+        } else assert.equal(refreshes, 1)
+      } else {
+        await form.waitFor({ timeout: 6000 })
+        assert.equal(await dashboard.count(), 0)
+        assert.equal(profileReads, state === 'inactive' ? 1 : 0)
+        if (state === 'inactive') assert.ok(logout)
+        if (state === 'identity-mismatch') assert.equal(verificationAttempts, 1)
+      }
+      console.log(`Startup ${state}: passed.`)
+    } finally { await browserContext.close() }
+  }
   for (const stage of ['password', 'profile', 'session-lock', 'inactive']) {
     const testContext = await browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
     try {

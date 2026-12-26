@@ -8,18 +8,19 @@ const BlogAdminShell = lazy(() => import('./pages/BlogAdminShell'))
 import { safeBlogReturn } from './utils/blog'
 import PageLoading from './components/PageLoading'
 import MemberDomainNotice from './components/MemberDomainNotice'
-import { clearLocalMemberSession } from './utils/memberSessionRecovery'
+import { readStoredMemberSession } from './utils/memberSessionRecovery'
 import { showForegroundPush, withPushTimeout } from './utils/pushRuntime'
 import { navigateMemberLink, navigatePublicLink } from './utils/publicNavigation'
 import { publicHomeUrl } from './utils/pwaLaunch'
 const MemberShell = lazy(loadMemberShell)
+const storedMemberSession = () => readStoredMemberSession(import.meta.env.VITE_SUPABASE_URL, window)
 
 export default function App() {
   useLayoutEffect(() => {
     document.documentElement.removeAttribute('data-member-launch')
   }, [])
   const blogRedirecting = useRef(false)
-  const profileRequests = useRef(new Map())
+  const profileRequest = useRef(null)
   const passwordLoginPending = useRef(false)
   const profileEpoch = useRef(0)
   const [hash, setHash] = useState(window.location.hash)
@@ -92,13 +93,17 @@ export default function App() {
       unsubscribe()
     }
   }, [profile?.id, profile?.is_active])
-  const [loading, setLoading] = useState(true)
-  const [sessionFailed, setSessionFailed] = useState(false)
+  const [loading, setLoading] = useState(() => !!storedMemberSession())
+  const [restoringSession, setRestoringSession] = useState(loading)
+  const [sessionSlow, setSessionSlow] = useState(false)
   useEffect(() => {
-    if (!loading) return
-    const timer = setTimeout(() => setSessionFailed(true), 15000)
+    if (!restoringSession) return
+    const timer = setTimeout(() => {
+      setSessionSlow(true)
+      setLoading(false)
+    }, 1800)
     return () => clearTimeout(timer)
-  }, [loading])
+  }, [restoringSession])
   // Global bilingual state — persisted to localStorage
   const [lang, setLangState] = useState(() => localStorage.getItem('cls_lang') || 'zh')
   const memberSurface = hash.startsWith('#/')
@@ -131,53 +136,84 @@ export default function App() {
     localStorage.setItem('cls_lang', next)
   }
 
-  async function fetchProfile(session, epoch) {
+  async function fetchProfile(session, request, verifyStoredUser) {
+    const current = () => profileRequest.current === request
     try {
-      let result = await readMemberProfile(session)
-      if (profileEpoch.current !== epoch) return
-      if (result.error || !result.data) {
-        await new Promise(resolve => setTimeout(resolve, 800))
-        if (profileEpoch.current !== epoch) return
-        result = await readMemberProfile(session)
+      if (verifyStoredUser) {
+        const { data, error } = await supabase.auth.getUser(session.access_token)
+        if (!current()) return
+        if (error || data.user?.id !== session.user.id) throw new Error('Stored session could not be verified.')
+        session = { ...session, user: data.user }
       }
-      if (profileEpoch.current !== epoch) return
-      const { data, error } = result
-      if (error || !data) throw new Error('Profile could not be fetched.')
-      if (!data.is_active) throw new Error('User deactivated.')
+      const { data, error } = await readMemberProfile(session)
+      if (!current()) return
+      if (error || data?.id !== session.user.id) throw new Error('Profile could not be fetched.')
+      if (!data.is_active) {
+        setUser(null)
+        setProfile(null)
+        void supabase.auth.signOut().catch(() => {})
+        return
+      }
+      request.verified = true
+      setUser(session.user)
       setProfile(data)
     } catch (err) {
-      if (profileEpoch.current !== epoch) return
+      if (!current()) return
       console.error('Profile fetch failed:', err.message)
+      // A connectivity failure is not a logout. Revalidate when the app is resumed.
       setUser(null)
       setProfile(null)
-      if (err.message === 'LOGIN_PROFILE_TIMEOUT') setSessionFailed(true)
-      else void supabase.auth.signOut().catch(() => {})
     } finally {
-      if (profileEpoch.current === epoch) setLoading(false)
+      if (current()) {
+        if (!request.verified) profileRequest.current = null
+        setRestoringSession(false)
+        setLoading(false)
+      }
     }
   }
 
-  const syncFetchProfile = useEffectEvent(session => {
-    const key = `${profileEpoch.current}:${session.user.id}`
-    if (!profileRequests.current.has(key)) {
-      const request = fetchProfile(session, profileEpoch.current).finally(() => profileRequests.current.delete(key))
-      profileRequests.current.set(key, request)
+  const syncFetchProfile = useEffectEvent((session, verifyStoredUser = false) => {
+    if (profileRequest.current?.token === session.access_token) return
+    const request = { token: session.access_token, verified: false }
+    profileRequest.current = request
+    if (profile?.id !== session.user.id) {
+      setUser(null)
+      setProfile(null)
+      setRestoringSession(true)
     }
+    void fetchProfile(session, request, verifyStoredUser)
   })
 
   useEffect(() => {
     let active = true
-    const initialEpoch = profileEpoch.current
-    supabase.auth.getSession().then(({ data: { session }, error }) => {
-      if (!active || profileEpoch.current !== initialEpoch || passwordLoginPending.current) return
-      if (error) { setSessionFailed(true); return }
-      if (session) {
-        setUser(session.user)
-        syncFetchProfile(session)
-      } else {
-        setLoading(false)
-      }
-    }).catch(() => { if (active && profileEpoch.current === initialEpoch) setSessionFailed(true) })
+    let sessionCheck
+    const checkSession = () => {
+      if (sessionCheck || !active || passwordLoginPending.current) return
+      const epoch = profileEpoch.current
+      sessionCheck = supabase.auth.getSession().then(({ data: { session }, error }) => {
+        if (!active || profileEpoch.current !== epoch || passwordLoginPending.current || error) return
+        if (session) syncFetchProfile(session)
+        else if (!storedMemberSession()) clearSession()
+      }).catch(() => {}).finally(() => { sessionCheck = null })
+    }
+    const restoreStoredSession = () => {
+      if (!active || document.hidden || passwordLoginPending.current) return
+      const session = storedMemberSession()
+      // Expired tokens must be refreshed by Supabase, not accepted from storage.
+      if (session && session.expires_at > Date.now() / 1000 + 30) syncFetchProfile(session, true)
+      else if (session) checkSession()
+    }
+    const clearSession = () => {
+      profileRequest.current = null
+      setUser(null)
+      setProfile(null)
+      setRestoringSession(false)
+      setLoading(false)
+    }
+    restoreStoredSession()
+    checkSession()
+    document.addEventListener('visibilitychange', restoreStoredSession)
+    window.addEventListener('online', restoreStoredSession)
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
@@ -186,28 +222,35 @@ export default function App() {
         const epoch = profileEpoch.current
         setTimeout(() => {
           if (!active || epoch !== profileEpoch.current || passwordLoginPending.current) return
-          setUser(session.user)
           syncFetchProfile(session)
         }, 0)
       } else {
-        if (event === 'SIGNED_OUT' || !passwordLoginPending.current) profileEpoch.current++
-        setUser(null)
-        setProfile(null)
-        setLoading(false)
+        if (event === 'SIGNED_OUT') {
+          profileEpoch.current++
+          clearSession()
+        } else if (!passwordLoginPending.current && !storedMemberSession()) clearSession()
       }
     })
 
-    return () => { active = false; subscription.unsubscribe() }
+    return () => {
+      active = false
+      subscription.unsubscribe()
+      document.removeEventListener('visibilitychange', restoreStoredSession)
+      window.removeEventListener('online', restoreStoredSession)
+    }
   }, [])
 
   const signIn = async (email, password) => {
     passwordLoginPending.current = true
     const epoch = ++profileEpoch.current
+    profileRequest.current = null
+    setRestoringSession(false)
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) return { error }
       const { data: memberProfile, error: profileError } = await readMemberProfile(data.session)
       if (epoch !== profileEpoch.current) return { profileError: true }
+      if (memberProfile?.is_active) profileRequest.current = { token: data.session.access_token, verified: true }
       return { user: data.user, memberProfile, profileError }
     } finally {
       passwordLoginPending.current = false
@@ -217,7 +260,7 @@ export default function App() {
   const handleLoginSuccess = (authUser, userProfile) => {
     setUser(authUser)
     setProfile(userProfile)
-    setSessionFailed(false)
+    setRestoringSession(false)
     setLoading(false)
   }
 
@@ -239,22 +282,17 @@ export default function App() {
   if (window.location.pathname === '/blog-admin' || hash === '#/blog-management') return <Suspense fallback={<PageLoading lang={lang} fullPage />}><BlogAdminShell profile={profile} loading={loading} lang={lang} setLang={setLang} /></Suspense>
   if (!memberSurface) return <Suspense fallback={<PageLoading lang={lang} fullPage />}><Blog key={publicRoute} profile={profile} lang={lang} setLang={setLang} /><BlogAnalyticsConsent lang={lang} /></Suspense>
 
-  const recoveringSession = loading && sessionFailed
-  if ((loading && !sessionFailed) || (user && profile && hash.startsWith('#/login?') && new URLSearchParams(hash.split('?')[1]).has('return'))) {
+  if (loading || (user && profile && hash.startsWith('#/login?') && new URLSearchParams(hash.split('?')[1]).has('return'))) {
     return <PageLoading lang={lang} fullPage />
   }
 
   return (
     <Suspense fallback={<PageLoading lang={lang} fullPage />}>
       <MemberDomainNotice />
-      {recoveringSession && <aside className="member-domain-notice" role="status">
-        <span>{lang === 'zh' ? '无法恢复先前的登入状态，请重新登入。' : 'Could not restore your session. Please sign in again.'}</span>
-        <button onClick={() => {
-          try { clearLocalMemberSession(import.meta.env.VITE_SUPABASE_URL, localStorage); location.reload() }
-          catch { window.alert(lang === 'zh' ? '无法重置登入状态，请使用浏览器的无痕窗口重试。' : 'Could not reset sign-in. Try a private window.') }
-        }}>{lang === 'zh' ? '重置本机登入' : 'Reset browser sign-in'}</button>
+      {restoringSession && sessionSlow && <aside className="member-domain-notice" role="status">
+        <span>{lang === 'zh' ? '正在自动恢复登入状态…' : 'Restoring your sign-in…'}</span>
       </aside>}
-      {!recoveringSession && user && profile ? (
+      {user && profile ? (
         <MemberShell profile={profile} onLogout={handleLogout} lang={lang} setLang={setLang} onProfileUpdate={setProfile} />
       ) : (
         <Login signIn={signIn} onLoginSuccess={handleLoginSuccess} />
