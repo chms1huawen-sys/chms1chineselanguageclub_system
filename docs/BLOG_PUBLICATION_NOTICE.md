@@ -1,0 +1,6 @@
+# Scheduled blog publication notices
+
+- Deploy the `blog-publication-notice` Supabase Edge Function and configure the same dedicated `BLOG_PUBLICATION_NOTICE_SECRET` as a server-side secret in Supabase and the Cloudflare Worker. Do not use a public build variable or reuse an existing application secret.
+- Deploy the matching Cloudflare Worker and studio build. No database migration is needed where the existing unique constraint on `notifications.dedupe_key` is present.
+- The worker only delivers after the current public snapshot includes the scheduled publication and its formal article page. Delivery failures leave the notice pending. The function selects recipients using existing blog management permissions and deduplicates by article, scheduled time, and recipient.
+- Deploy the updated `send-push-notification` function before enabling the publication notice function. Notices go to the member notification center; opted-in managers with active device subscriptions also get a Firebase push through the existing push retry scheduler. Each notification/device pair is queued once. The sender rechecks management permission before sending. Enabling the feature does not backfill earlier publications.

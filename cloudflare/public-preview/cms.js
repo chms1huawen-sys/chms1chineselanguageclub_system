@@ -175,7 +175,7 @@ export async function publishDueCms(env) {
   let changed = false
   for (const post of current.data.blog_posts) {
     if (post.status === 'scheduled' && Date.parse(post.scheduled_at) <= Date.now() && !current.data.blog_years.some(year=>year.year===post.content_year && year.is_archived)) {
-      Object.assign(post,{status:'published',published_at:post.scheduled_at,updated_at:timestamp,version:(post.version||0)+1})
+      Object.assign(post,{status:'published',published_at:post.scheduled_at,updated_at:timestamp,version:(post.version||0)+1,publish_notice_pending:post.scheduled_at})
       changed=true
     }
   }
@@ -184,6 +184,30 @@ export async function publishDueCms(env) {
     if (before.state.revision !== current.state.revision) fail('BLOG_EDIT_CONFLICT',409)
     await commitCms(env.CMS,before,validateCms(current.data),timestamp)
   }
+}
+
+export async function notifyPublishedCms(env, preview, request = fetch) {
+  if (!env.CMS || !env.BLOG_PUBLICATION_NOTICE_SECRET) return
+  const project = new URL(env.CMS_AUTH_URL?.trim())
+  if (project.protocol !== 'https:' || !project.hostname.endsWith('.supabase.co')) fail('AUTH_CONFIGURATION_INVALID',503)
+  const current = await loadCms(env.CMS)
+  const { snapshot } = preview
+  if (!current.state?.active || snapshot.cmsRevision !== current.state.revision) return
+  const live = new Map(snapshot.posts.map(post => [post.id, post]))
+  const posts = current.data.blog_posts.filter(post => post.publish_notice_pending &&
+    post.status === 'published' && !post.deleted_at && live.get(post.id)?.published_at === post.publish_notice_pending &&
+    preview.publicSite?.origin === PUBLIC_ORIGIN && Object.hasOwn(preview.publicSite.pages || {}, '/blog/' + live.get(post.id).slug)).slice(0, 10)
+  if (!posts.length) return
+  const response = await request(project.origin + '/functions/v1/blog-publication-notice', {
+    method:'POST', redirect:'manual', signal:AbortSignal.timeout(10000),
+    headers:{apikey:env.CMS_AUTH_ANON_KEY?.trim(),'x-blog-notice-secret':env.BLOG_PUBLICATION_NOTICE_SECRET,'Content-Type':'application/json'},
+    body:JSON.stringify(posts.map(post => ({id:post.id,title:live.get(post.id).title,slug:live.get(post.id).slug,publishedAt:post.publish_notice_pending}))),
+  })
+  if (!response.ok || (await response.json()).delivered !== true) throw new Error('Scheduled blog notification failed')
+  const next = structuredClone(current.data)
+  const delivered = new Set(posts.map(post => post.id))
+  for (const post of next.blog_posts) if (delivered.has(post.id)) delete post.publish_notice_pending
+  await commitCms(env.CMS, current, next, new Date().toISOString())
 }
 
 async function imageResponse(env,bucket,path,headOnly=false,extra={}) {

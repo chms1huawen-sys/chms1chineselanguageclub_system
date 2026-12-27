@@ -86,3 +86,6 @@
 .bs-layout :is(.bs-checks,.bs-checkbox-list) label{min-height:44px;padding:8px 4px;cursor:pointer}
 @media(max-width:700px){.bs-layout :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea){font-size:1rem!important}}
 @media(prefers-reduced-motion:reduce){.bs-layout *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.bs-scheduled-list{list-style:none;margin:0;padding:0}
+.bs-scheduled-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;padding:10px 0;border-bottom:1px solid #dce9f1}
+.bs-scheduled-list time,.bs-table time{font-variant-numeric:tabular-nums;white-space:nowrap}

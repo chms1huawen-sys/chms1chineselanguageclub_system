@@ -1,6 +1,6 @@
 import { articleFramePolicy, securityHeaders } from './securityHeaders.js'
 import { SOURCE_ORIGIN, PUBLIC_ORIGIN } from '../../src/utils/siteOrigins.js'
-import { createCmsHandler, publishDueCms } from './cms.js'
+import { createCmsHandler, notifyPublishedCms, publishDueCms } from './cms.js'
 import { memberResource, serveMemberResource } from './memberOrigin.js'
 
 const SNAPSHOT_KEY = 'public-site/v1/current.json'
@@ -160,6 +160,10 @@ export function createPreviewWorker({ now = Date.now, fetchOrigin = fetch } = {}
         if (!Number.isFinite(checkedAt) || now() - checkedAt > 180000) throw new Error('Scheduled public synchronization is stale')
         cached = null
         until = 0
+        if (_env.BLOG_PUBLICATION_NOTICE_SECRET) {
+          const { preview } = await current(_env)
+          await notifyPublishedCms(_env, preview, fetchOrigin)
+        }
       })()
       ctx.waitUntil(task)
       await task

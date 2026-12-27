@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { readFile } from 'node:fs/promises'
 import { CMS_TABLES, cmsOperation, publicCmsSnapshot } from '../server/cmsModel.js'
-import { cmsProfile, commitCms, loadCms, createCmsHandler } from '../cloudflare/public-preview/cms.js'
+import { cmsProfile, commitCms, loadCms, createCmsHandler, publishDueCms, notifyPublishedCms } from '../cloudflare/public-preview/cms.js'
 
 const id = '10000000-0000-4000-8000-000000000001'
 const mediaId = '20000000-0000-4000-8000-000000000001'
@@ -55,6 +55,52 @@ function d1Adapter(sql) {
     async batch(statements){sql.exec('BEGIN');try{const results=statements.map(statement=>({meta:{changes:statement.run().changes}}));sql.exec('COMMIT');return results}catch(error){sql.exec('ROLLBACK');throw error}},
   }
 }
+
+test('batch photo removal checks ownership, archive and references atomically', () => {
+  const data = fixture()
+  const second = '20000000-0000-4000-8000-000000000002'
+  data.blog_media.push({ id: second, post_id: id, path: id + '/second.webp' })
+  const command = { rpc: 'blog_remove_post_photos', args: { postId: id, ids: [mediaId, second] } }
+  data.blog_posts[0].cover_path = data.blog_media[0].path
+  assert.throws(() => cmsOperation(data, command, profile), /IMAGE_STILL_REFERENCED/)
+  delete data.blog_posts[0].cover_path
+  data.blog_posts[0].body_document = { type: 'doc', content: [{ type: 'photo', attrs: { path: data.blog_media[1].path } }] }
+  assert.throws(() => cmsOperation(data, command, profile), /IMAGE_STILL_REFERENCED/)
+  delete data.blog_posts[0].body_document
+  data.blog_years = [{ year: 2026, is_archived: true }]
+  assert.throws(() => cmsOperation(data, command, profile), /BLOG_YEAR_ARCHIVED/)
+  data.blog_years = []
+  assert.throws(() => cmsOperation(data, { ...command, args: { ...command.args, ids: [mediaId, id] } }, profile), /CMS_MEDIA_OWNER_MISMATCH/)
+  assert.equal(data.blog_media.length, 2)
+  assert.equal(cmsOperation(data, command, profile).data.blog_media.length, 0)
+})
+
+test('scheduled notices wait for the matching public page and remain pending on delivery failure', async () => {
+  const sql = new DatabaseSync(':memory:')
+  try {
+    sql.exec(await readFile(new URL('../cloudflare/public-preview/migrations/0001_cms.sql', import.meta.url), 'utf8'))
+    sql.exec(await readFile(new URL('../cloudflare/public-preview/migrations/0002_cms_rate.sql', import.meta.url), 'utf8'))
+    sql.exec('UPDATE cms_state SET active=1 WHERE id=1')
+    const env = { CMS: d1Adapter(sql), BLOG_PUBLICATION_NOTICE_SECRET: 'fixture', CMS_AUTH_URL: 'https://test.supabase.co', CMS_AUTH_ANON_KEY: 'fixture' }
+    const data = fixture()
+    Object.assign(data.blog_posts[0], { status: 'scheduled', scheduled_at: '2026-01-01T00:00:00Z' })
+    await commitCms(env.CMS, await loadCms(env.CMS), data, data.blog_posts[0].scheduled_at)
+    await publishDueCms(env)
+    const current = await loadCms(env.CMS)
+    const preview = { snapshot: { cmsRevision: current.state.revision, posts: current.data.blog_posts }, publicSite: { origin: 'https://chms1clc.org', pages: {} } }
+    let count = 0
+    const delivery = async () => { count++; return Response.json({ delivered: true }) }
+    await notifyPublishedCms(env, preview, delivery)
+    assert.equal(count, 0)
+    preview.publicSite.pages['/blog/story'] = 'article'
+    await assert.rejects(notifyPublishedCms(env, preview, async () => new Response(null, { status: 503 })))
+    assert.ok((await loadCms(env.CMS)).data.blog_posts[0].publish_notice_pending)
+    await notifyPublishedCms(env, preview, delivery)
+    await notifyPublishedCms(env, preview, delivery)
+    assert.equal(count, 1)
+    assert.equal((await loadCms(env.CMS)).data.blog_posts[0].publish_notice_pending, undefined)
+  } finally { sql.close() }
+})
 test('D1 commits are atomic, stale revisions cannot partially overwrite records',async()=>{
   const sql=new DatabaseSync(':memory:')
   try{

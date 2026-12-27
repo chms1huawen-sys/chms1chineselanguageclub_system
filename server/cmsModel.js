@@ -64,6 +64,22 @@ const editableFields = {
 export function cmsOperation(source, command, profile, now = new Date().toISOString(), randomId = () => crypto.randomUUID()) {
   if (!canManageBlog(profile)) fail('BLOG_FORBIDDEN', 403)
   const data = command.action === 'select' ? source : structuredClone(source)
+  if (command.rpc === 'blog_remove_post_photos') {
+    const { postId, ids } = command.args || {}
+    const post = data.blog_posts.find(row => row.id === postId && row.status !== 'trash' && !row.deleted_at)
+    if (!post || !Array.isArray(ids) || !ids.length || ids.length > 300 || ids.some(id => !uuid(id))) fail('CMS_INVALID_MEDIA_SELECTION')
+    editable(data, 'blog_posts', post)
+    const selection = new Set(ids)
+    const rows = data.blog_media.filter(row => row.post_id === postId && selection.has(row.id))
+    if (rows.length !== selection.size) fail('CMS_MEDIA_OWNER_MISMATCH', 403)
+    const paths = new Set(rows.flatMap(row => [row.path, row.original_path, row.display_path]).filter(Boolean))
+    if (data.blog_posts.some(row => paths.has(row.cover_path) || [...paths].some(path => JSON.stringify(row.body_document || {}).includes(path)))) {
+      fail('IMAGE_STILL_REFERENCED', 409)
+    }
+    data.blog_media = data.blog_media.filter(row => row.post_id !== postId || !selection.has(row.id))
+    for (const row of data.blog_media) for (const path of [row.path, row.original_path, row.display_path]) paths.delete(path)
+    return { data, result: [...paths], write: true }
+  }
   if (command.rpc === 'blog_studio_save') {
     const args = command.args || {}
     const supplied = args.p_post || {}
@@ -73,6 +89,7 @@ export function cmsOperation(source, command, profile, now = new Date().toISOStr
     editable(data, 'blog_posts', old)
     const post = { ...(old || { id: randomId(), created_by: profile.id, created_at: now, status: 'draft', content_type: 'article', published_at: null }), ...limited(supplied, postFields), version: (old?.version || 0) + 1, updated_at: now, updated_by: profile.id }
     post.title = post.title?.trim()
+    if (post.status !== 'published') delete post.publish_notice_pending
     if (!Number.isInteger(post.content_year) || post.content_year < 1900 || post.content_year > 2200) fail('CMS_INVALID_YEAR')
     editable(data, 'blog_posts', post)
     if (post.status === 'published' && !post.published_at) post.published_at = now

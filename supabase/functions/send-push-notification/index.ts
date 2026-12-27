@@ -5,6 +5,7 @@ import { authorizePushRequest } from './requestAuth.js'
 import { authorizeNotificationBatch } from './recipientAuth.js'
 import { pushCors, readPushPayload } from './input.js'
 import { buildFcmMessage } from './message.js'
+import { canManageBlog } from '../../../src/utils/blogAccess.js'
 
 type ServiceAccount = {
   client_email: string
@@ -34,6 +35,8 @@ type UserPushSetting = {
   is_active: boolean
   fcm_token: string | null
   notification_enabled: boolean
+  role: string
+  can_manage_blog: boolean | null
 }
 
 type PushSubscriptionRow = {
@@ -363,7 +366,7 @@ Deno.serve(async (request) => {
     const userIds = [...new Set(notifications.map((notification: NotificationRow) => notification.user_id))]
     const { data: users, error: usersError } = await supabase
       .from('users')
-      .select('id, fcm_token, notification_enabled, is_active')
+      .select('id, fcm_token, notification_enabled, is_active, role, can_manage_blog')
       .in('id', userIds)
 
     if (usersError) {
@@ -416,7 +419,8 @@ Deno.serve(async (request) => {
         const user = usersById.get(notification.user_id)
         const userSubscriptions = (subscriptionsByUserId.get(notification.user_id) || [])
           .filter(subscription => !retrySubscription || subscription.id === retrySubscription)
-        if (!user?.is_active || !user.notification_enabled || userSubscriptions.length === 0) {
+        if (!user?.is_active || !user.notification_enabled || userSubscriptions.length === 0 ||
+            (notification.type === 'blog_publication' && !canManageBlog(user))) {
           return [Promise.resolve('skipped')]
         }
 
