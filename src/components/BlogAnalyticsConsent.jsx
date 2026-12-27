@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { isStatisticsPreview } from '../utils/pwaLaunch'
+import { readInstagramPreference, setInstagramPreference } from '../utils/instagramPreference'
 import './BlogAnalyticsConsent.css'
 
 const CHOICE = 'clc_blog_statistics'
@@ -20,6 +21,7 @@ function visitPayload(path, referrer = document.referrer) {
 export default function BlogAnalyticsConsent({ lang = 'zh', disabled = false, allowLocal = false }) {
   const [choice, setChoice] = useState(readChoice)
   const [open, setOpen] = useState(false)
+  const [instagram, setInstagram] = useState(readInstagramPreference)
   const en = lang === 'en'
   const optedOut = navigator.globalPrivacyControl === true || navigator.doNotTrack === '1'
   const preview = isStatisticsPreview()
@@ -43,12 +45,19 @@ export default function BlogAnalyticsConsent({ lang = 'zh', disabled = false, al
   }
   if (disabled || preview) return null
   return <aside className="blog-statistics-consent">
-    <button className="blog-statistics-choice" onClick={() => setOpen(v => !v)}>{en ? 'Privacy preferences' : '隐私设置'}</button>
+    <button className="blog-statistics-choice" onClick={() => { setInstagram(readInstagramPreference()); setOpen(v => !v) }}>{en ? 'Privacy preferences' : '隐私设置'}</button>
     {(open || !choice) && <div className="blog-statistics-panel" role="region" aria-label={en ? 'Anonymous visit statistics' : '匿名访问统计'}>
       <strong>{en ? 'Anonymous visit statistics' : '匿名访问统计'}</strong>
       <p>{en ? 'May we count public-page visits using a random browser ID? No names, emails, IP addresses or member-system activity are stored by this feature.' : '是否允许使用随机浏览器标识统计公开网页的访问？此功能不储存姓名、邮箱、IP 地址，也不记录会员系统操作。'}</p>
       {optedOut && <p>{en ? 'Your browser privacy signal is respected; collection is disabled.' : '已遵从浏览器的隐私偏好，统计不会开启。'}</p>}
       <div><button onClick={() => decide('declined')}>{en ? 'Decline' : '不允许'}</button><button disabled={optedOut} onClick={() => decide('allowed')}>{en ? 'Allow statistics' : '允许统计'}</button></div>
+      <section className="blog-privacy-embeds">
+        <strong>{en ? 'Third-party content' : '第三方内容'}</strong>
+        <label><input type="checkbox" checked={instagram} disabled={optedOut} onChange={event => {
+          if (setInstagramPreference(event.target.checked)) setInstagram(event.target.checked)
+        }} />{en ? 'Automatically load Instagram posts' : '以后自动加载 Instagram 贴文'}</label>
+        <p>{en ? 'Instagram receives a request when you scroll near an embedded post. This setting is separate from visit statistics.' : '滑到嵌入贴文附近时，浏览器会连接 Instagram。此选项与访问统计分开。'}</p>
+      </section>
     </div>}
   </aside>
 }

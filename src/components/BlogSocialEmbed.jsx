@@ -1,17 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Images, Play } from 'lucide-react'
+import { INSTAGRAM_PREFERENCE_CHANGED, readInstagramPreference } from '../utils/instagramPreference'
 import './BlogSocialEmbed.css'
-
-const PREFERENCE = 'clc_instagram_autoload'
-const PREFERENCE_CHANGED = 'clc-instagram-preference'
-
-function readPreference() {
-  try { return localStorage.getItem(PREFERENCE) === 'allowed' } catch { return false }
-}
 
 export default function BlogSocialEmbed({ embed, en, allowAutoLoad = false }) {
   const [loaded, setLoaded] = useState(false)
-  const [allowed, setAllowed] = useState(readPreference)
+  const [allowed, setAllowed] = useState(readInstagramPreference)
   const [nearby, setNearby] = useState(false)
   const figure = useRef(null)
   const instagram = embed.platform === 'Instagram'
@@ -19,11 +13,11 @@ export default function BlogSocialEmbed({ embed, en, allowAutoLoad = false }) {
     navigator.globalPrivacyControl !== true && navigator.doNotTrack !== '1'
   useEffect(() => {
     if (!canAutoLoad) return
-    const update = () => setAllowed(readPreference())
-    window.addEventListener(PREFERENCE_CHANGED, update)
+    const update = () => setAllowed(readInstagramPreference())
+    window.addEventListener(INSTAGRAM_PREFERENCE_CHANGED, update)
     window.addEventListener('storage', update)
     return () => {
-      window.removeEventListener(PREFERENCE_CHANGED, update)
+      window.removeEventListener(INSTAGRAM_PREFERENCE_CHANGED, update)
       window.removeEventListener('storage', update)
     }
   }, [canAutoLoad])
@@ -35,13 +29,6 @@ export default function BlogSocialEmbed({ embed, en, allowAutoLoad = false }) {
     observer.observe(figure.current)
     return () => observer.disconnect()
   }, [canAutoLoad, allowed, nearby])
-  function toggleAutoLoad() {
-    try {
-      if (allowed) localStorage.removeItem(PREFERENCE)
-      else localStorage.setItem(PREFERENCE, 'allowed')
-      window.dispatchEvent(new Event(PREFERENCE_CHANGED))
-    } catch { if (!allowed) setLoaded(true) }
-  }
   const Icon = instagram ? Images : Play
   const label = en ? `Load ${embed.platform} ${instagram ? 'post' : 'player'}` : `加载 ${embed.platform} ${instagram ? '贴文' : '播放器'}`
   return <figure ref={figure} className={`blog-social-embed${instagram ? ' blog-social-embed-post' : ''}`}>
@@ -51,8 +38,6 @@ export default function BlogSocialEmbed({ embed, en, allowAutoLoad = false }) {
       <button className="blog-social-embed-load" type="button" onClick={() => setLoaded(true)}>
         <Icon size={22} aria-hidden="true" />{label}
       </button>}
-    <figcaption><a href={embed.url} target="_blank" rel="noopener noreferrer">{en ? `Open on ${embed.platform}` : `在 ${embed.platform} 打开原帖`} <ExternalLink size={14} aria-hidden="true" /></a>
-      {canAutoLoad && <label className="blog-social-autoload"><input type="checkbox" checked={allowed} onChange={toggleAutoLoad} />{en ? 'Automatically load Instagram posts' : '以后自动加载 Instagram 贴文'}</label>}
-    </figcaption>
+    <figcaption><a href={embed.url} target="_blank" rel="noopener noreferrer">{en ? `Open on ${embed.platform}` : `在 ${embed.platform} 打开原帖`} <ExternalLink size={14} aria-hidden="true" /></a></figcaption>
   </figure>
 }
