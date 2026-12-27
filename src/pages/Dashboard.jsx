@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { createNotificationsAndPush, syncAnnouncementNotifications } from '../utils/pushNotifications'
 import { announcementDelivery } from '../utils/announcementDelivery'
+import { currentLeaveSummary } from '../utils/leaveTerm'
 import UserAvatar from '../components/UserAvatar'
 import { canViewExecutiveManagement, canViewLeaveRecords, hasPermission } from '../utils/permissions'
 import {
@@ -201,7 +202,7 @@ export default function Dashboard({ currentUserProfile, lang = 'zh', onShowTutor
         supabase.from('events').select('*').gte('date', todayStr).lte('date', weekEndStr).in('type', ['event', 'meeting']).in('color', ['blue', 'green']).neq('title', 'EXEC_DRIVE_LINK').not('title', 'ilike', 'Google Drive%').order('date', { ascending: true }),
         supabase.rpc('get_active_member_count'),
         isLeaveManager
-          ? supabase.from('leave_applications').select('*', { count: 'exact' }).order('created_at', { ascending: false }).limit(5)
+          ? currentLeaveSummary(supabase)
           : Promise.resolve({ data: [] }),
         supabase.from('users').select('id, name, birthday, avatar_url').eq('is_active', true).not('birthday', 'is', null),
         supabase.from('announcements').select('*, author:users(id, name), target_team:teams(id, name)').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(20),

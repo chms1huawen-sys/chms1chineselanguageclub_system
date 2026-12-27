@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { createNotificationsAndPush } from '../utils/pushNotifications'
 import { canViewLeaveRecords } from '../utils/permissions'
 import { canDeleteOwnLeave, canEditOwnLeave, leaveEditValues } from '../utils/leaveEditing'
+import { currentLeaveTermStart, leaveTermQuery } from '../utils/leaveTerm'
 import UserAvatar from '../components/UserAvatar'
 import AvatarPreviewModal from '../components/AvatarPreviewModal'
 import {
@@ -104,6 +105,9 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
   const [avatarPreviewUser, setAvatarPreviewUser] = useState(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
+  const [period, setPeriod] = useState('current')
+  const [loadedPeriod, setLoadedPeriod] = useState(null)
+  const applicationsRequest = useRef({ version: 0 })
   const [driveFolderUrl, setDriveFolderUrl] = useState(DEFAULT_LEAVE_DRIVE_FOLDER_URL)
   const [driveFolderDraft, setDriveFolderDraft] = useState(DEFAULT_LEAVE_DRIVE_FOLDER_URL)
   const [settingsLoading, setSettingsLoading] = useState(false)
@@ -200,39 +204,32 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
 
   const fetchApplications = async (silent = false) => {
     if (!currentUserProfile?.id) return
+    const request = ++applicationsRequest.current.version
     if (!silent) setLoading(true)
     setErrorMsg('')
     try {
-      let query = supabase
-        .from('leave_applications')
-        .select('*, applicant:users(id, name, email, role, avatar_url)')
-        .order('created_at', { ascending: false })
-
-      if (!isManager) {
-        query = query.eq('user_id', currentUserProfile.id)
+      const start = await currentLeaveTermStart(supabase)
+      const fetchRows = async columns => {
+        let query = leaveTermQuery(supabase.from('leave_applications').select(columns), start, period === 'history')
+        if (!query) return { data: [] }
+        if (!isManager) query = query.eq('user_id', currentUserProfile.id)
+        return await query.order('created_at', { ascending: false })
       }
-
-      const { data, error } = await query
+      const { data, error } = await fetchRows('*, applicant:users(id, name, email, role, avatar_url)')
+      let rows = data || []
       if (error) {
-        let fallbackQuery = supabase
-          .from('leave_applications')
-          .select('*')
-          .order('created_at', { ascending: false })
-
-        if (!isManager) {
-          fallbackQuery = fallbackQuery.eq('user_id', currentUserProfile.id)
-        }
-
-        const { data: fallbackData, error: fallbackError } = await fallbackQuery
+        const { data: fallbackData, error: fallbackError } = await fetchRows('*')
         if (fallbackError) throw fallbackError
-        setApplications(await attachApplicants(fallbackData || []))
-        return
+        rows = await attachApplicants(fallbackData || [])
       }
-      setApplications(data || [])
+      if (request === applicationsRequest.current.version) {
+        setApplications(rows)
+        setLoadedPeriod(period)
+      }
     } catch (err) {
-      setErrorMsg(err.message || (lang === 'zh' ? '获取请假记录失败' : 'Failed to load leave applications.'))
+      if (request === applicationsRequest.current.version) setErrorMsg(err.message || (lang === 'zh' ? '获取请假记录失败' : 'Failed to load leave applications.'))
     } finally {
-      if (!silent) setLoading(false)
+      if (request === applicationsRequest.current.version) setLoading(false)
     }
   }
 
@@ -240,6 +237,7 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
   const refreshApplications = useEffectEvent((...args) => { return fetchApplications(...args) })
 
   useEffect(() => {
+    const requests = applicationsRequest.current
     const initialLoad = setTimeout(() => {
       refreshApplications()
       refreshDriveFolderSetting()
@@ -254,8 +252,8 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
       )
       .subscribe()
 
-    return () => { clearTimeout(initialLoad); supabase.removeChannel(channel) }
-  }, [currentUserProfile?.id, currentUserProfile?.role])
+    return () => { requests.version++; clearTimeout(initialLoad); supabase.removeChannel(channel) }
+  }, [currentUserProfile?.id, isManager, period])
 
   const notifyManagers = async (application) => {
     const { data: recipients, error } = await supabase
@@ -382,6 +380,7 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
   }
 
   const filteredApplications = useMemo(() => {
+    if (loadedPeriod !== period) return []
     return applications.filter(application => {
       const applicantName = application.applicant?.name || ''
       const leaveType = getLeaveLabel(application, lang)
@@ -392,7 +391,7 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
       const matchesType = typeFilter === 'all' || application.leave_type === typeFilter
       return matchesSearch && matchesType
     })
-  }, [applications, lang, searchTerm, typeFilter])
+  }, [applications, lang, loadedPeriod, period, searchTerm, typeFilter])
 
   return (
     <div className="space-y-6" style={{ fontFamily: "'Outfit', 'Noto Sans SC', system-ui, sans-serif" }}>
@@ -635,7 +634,7 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
             )}
           </div>
 
-          <div className="p-4 rounded-2xl grid grid-cols-1 md:grid-cols-3 gap-3" style={{ background: '#f0f7ff', border: '1.5px solid #e0f1ff' }}>
+          <div className="p-4 rounded-2xl grid grid-cols-1 md:grid-cols-4 gap-3" style={{ background: '#f0f7ff', border: '1.5px solid #e0f1ff' }}>
             <div className="relative md:col-span-2">
               <Search size={16} style={{ position: 'absolute', left: 16, top: 13, color: 'white', filter: 'drop-shadow(0 1px 2px rgba(64, 124, 180, 0.95))', zIndex: 1 }} />
               <input
@@ -662,13 +661,19 @@ export default function LeaveApplications({ currentUserProfile, lang = 'zh', not
                 <option key={option.value} value={option.value}>{lang === 'zh' ? option.zh : option.en}</option>
               ))}
             </select>
+            <select aria-label={lang === 'zh' ? '请假期间' : 'Leave period'} value={period}
+              onChange={event => { setSelectedApplication(null); setPeriod(event.target.value) }}
+              className="w-full text-sm" style={inputStyle}>
+              <option value="current">{lang === 'zh' ? '本学期' : 'Current term'}</option>
+              <option value="history">{lang === 'zh' ? '旧学期历史' : 'Previous terms'}</option>
+            </select>
           </div>
 
           <div style={cardStyle} className="overflow-hidden">
             <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: '1.5px solid #e0f1ff' }}>
               <h2 className="font-black text-base flex items-center gap-2" style={{ color: '#1a1a1a' }}>
                 <FileText size={18} style={{ color: '#95CBFF' }} />
-                {lang === 'zh' ? '请假历史' : 'Leave History'}
+                {period === 'history' ? (lang === 'zh' ? '请假历史' : 'Leave History') : (lang === 'zh' ? '本学期请假' : 'Current Term Leave')}
               </h2>
               <span className="text-xs font-black px-2.5 py-1 rounded-full" style={{ background: '#ffe4ec', color: '#be185d' }}>
                 {filteredApplications.length}

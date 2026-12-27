@@ -302,7 +302,8 @@ Deno.serve(async (request) => {
 
   const { data: tasks, error } = await supabase
     .from('tasks')
-    .select('id, title, due_date, assigned_to, priority, status, created_at')
+    .select('id, title, due_date, assigned_to, priority, status, created_at, teams!inner(is_archived)')
+    .eq('teams.is_archived', false)
     .neq('status', 'completed')
     .is('archived_at', null)
     .gt('due_date', new Date(Date.now()-30*86400000).toISOString())
