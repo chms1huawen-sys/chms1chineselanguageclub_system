@@ -8,3 +8,5 @@
 .blog-social-embed-post .blog-social-embed-frame { aspect-ratio: auto; height: clamp(500px, 80dvh, 720px); }
 .blog-social-embed figcaption { margin-top: 8px; }
 .blog-social-embed figcaption a { display: inline-flex; align-items: center; gap: 6px; }
+.blog-social-autoload { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-inline-start: 12px; cursor: pointer; }
+.blog-social-autoload input { accent-color: #245b7d; }

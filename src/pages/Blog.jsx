@@ -74,7 +74,7 @@ export function BlogImage({ path, alt = '', crop, ...props }) {
   return src && !failed.includes(src) ? <img ref={imageRef} src={src} alt={alt} {...props} onError={event => { setFailed(values => [...values, src]); if (src !== gateway || gateway === direct) props.onError?.(event) }} /> : <div ref={imageRef} style={props.style} className={`blog-image-placeholder ${props.className || ''}`} role="img" aria-label={alt || '照片 / Photo'}><Camera aria-hidden="true" /></div>
 }
 
-export function ArticleContent({ post, media = [], onPhoto, en = false, tagLibrary = [] }) {
+export function ArticleContent({ post, media = [], onPhoto, en = false, tagLibrary = [], allowAutoLoad = false }) {
   const video = socialEmbed(post.video_url)
   const gallery = galleryPreview(media, post.cover_path)
   const coverIndex = media.findIndex(photo => photo.path === post.cover_path)
@@ -87,8 +87,8 @@ export function ArticleContent({ post, media = [], onPhoto, en = false, tagLibra
       </header>
     {post.cover_path && <figure className="blog-cover-figure" style={{ width: `${photoWidth(media[coverIndex]?.width_percent)}%` }}>{coverIndex >= 0 && onPhoto ? <button className="blog-cover-viewer" aria-label={en ? 'View cover photo' : '查看封面大图'} onClick={() => onPhoto(coverIndex)}>{coverImage}</button> : coverImage}<figcaption>{coverCaption}</figcaption></figure>}
     {post.content_type === 'publication' && <BookDetails details={post.book_details || {}} en={en} />}
-    <div className="blog-prose">{richBody(post.body_document, post.body, BlogImage, media, BlogSocialEmbed, en)}</div>
-    {video ? <BlogSocialEmbed key={video.url} embed={video} en={en} /> : webLink(post.video_url) && <p className="blog-prose"><a href={webLink(post.video_url)} target="_blank" rel="noopener noreferrer">{en ? 'Watch video' : '观看影片'} <ExternalLink size={16} /></a></p>}
+    <div className="blog-prose">{richBody(post.body_document, post.body, BlogImage, media, BlogSocialEmbed, en, allowAutoLoad)}</div>
+    {video ? <BlogSocialEmbed key={video.url} embed={video} en={en} allowAutoLoad={allowAutoLoad} /> : webLink(post.video_url) && <p className="blog-prose"><a href={webLink(post.video_url)} target="_blank" rel="noopener noreferrer">{en ? 'Watch video' : '观看影片'} <ExternalLink size={16} /></a></p>}
     {!!gallery.photos.length && <div className={`blog-gallery blog-photo-collage count-${gallery.photos.length}`}>{gallery.photos.map(({ photo, index }, tile) => <figure key={photo.id || index}><button type="button" onClick={() => onPhoto?.(index)} aria-label={tile === 3 && gallery.remaining ? (en ? `View photos, ${gallery.remaining} more` : `查看相册，另有 ${gallery.remaining} 张照片`) : photo.caption || `照片 / Photo ${index + 1}`}><BlogImage path={photo.path} crop={photo.crop} alt={photo.caption || post.title} loading="lazy" />{tile === 3 && gallery.remaining > 0 && <span className="blog-photo-more">+{gallery.remaining}</span>}</button>{photo.caption?.trim() && <figcaption>{photo.caption}</figcaption>}</figure>)}</div>}
     {post.behind_scenes && <section className="blog-prose"><h2>{en ? 'Behind the scenes' : '幕后花絮'}</h2><p>{text(post.behind_scenes)}</p></section>}
     {!!postTags(post, tagLibrary).length && <div className="blog-tags">{postTags(post, tagLibrary).map(tag => <a key={tag.id} style={{ color: safeColor(tag.color) }} href={`${sectionOf(post.content_type).path}?tag=${encodeURIComponent(tag.name)}#articles`}>{tag.icon} {tag.name}</a>)}</div>}
@@ -318,7 +318,7 @@ export default function Blog({ profile, lang, setLang }) {
     <main className="blog-main" id="blog-content">
       {error && <p className="blog-error" role="alert">{errorText}</p>}
       {loading ? <div className="blog-skeleton" role="status" aria-label={t('载入中', 'Loading')} /> : slug ? post ? <>
-        <a className="blog-back" href={sectionOf(post.content_type).path}><ArrowLeft size={16} /> {t('返回', 'Back to')} {en ? sectionOf(post.content_type).en : sectionOf(post.content_type).zh}</a><ArticleContent post={post} en={en} tagLibrary={tagLibrary} media={media} onPhoto={index => setLightbox({ photos: media, index, title: post.title })} />
+        <a className="blog-back" href={sectionOf(post.content_type).path}><ArrowLeft size={16} /> {t('返回', 'Back to')} {en ? sectionOf(post.content_type).en : sectionOf(post.content_type).zh}</a><ArticleContent post={post} en={en} tagLibrary={tagLibrary} media={media} allowAutoLoad={!isPublicPreview() || window.location.hostname === 'chms1clc.org'} onPhoto={index => setLightbox({ photos: media, index, title: post.title })} />
         {visibleLinks.length > 0 && <section className="blog-download"><h2>{t('相关链接', 'Related links')}</h2><div className="blog-public-links">{visibleLinks.map(link => <a key={link.id} href={webLink(link.url)} target="_blank" rel="noopener noreferrer"><ExternalLink size={18} />{link.label}{link.visibility === 'member' && <small>{t('会员', 'Members')}</small>}</a>)}</div></section>}
         {post.content_type === 'event' && (!activeMember || download) && !visibleLinks.some(link => ['drive', 'download'].includes(link.type)) && <section className="blog-download"><h2>{t('活动原图相册', 'Original photo album')}</h2>{activeMember ? <a className="blog-primary" href={download} target="_blank" rel="noopener noreferrer"><Download size={18} />{t('前往 Google Drive 下载', 'Open Google Drive')}</a> : <a href={blogLogin()} className="blog-primary"><LogIn size={18} />{t('会员登入后下载原图', 'Log in to download originals')}</a>}</section>}
         {!!related.length && <section className="blog-public-section"><h2>{t('延伸阅读', 'More stories')}</h2><div className="blog-post-grid">{related.map(card)}</div></section>}

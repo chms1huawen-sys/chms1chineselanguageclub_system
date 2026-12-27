@@ -13,7 +13,7 @@ const color = value => /^#[\da-f]{6}$/i.test(value || '') ? value : undefined
 const href = value => { try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : undefined } catch { return undefined } }
 
 // Render only the document vocabulary we support; never render stored HTML or arbitrary attributes.
-export function richBody(document, fallback = '', Image, media = [], Embed, en = false) {
+export function richBody(document, fallback = '', Image, media = [], Embed, en = false, allowAutoLoad = false) {
   const root = document?.type === 'doc' ? document : plainDocument(fallback)
   let count = 0
   function render(node, key, depth = 0) {
@@ -23,7 +23,7 @@ export function richBody(document, fallback = '', Image, media = [], Embed, en =
       const child = node.content[0]
       const link = child?.type === 'text' && Array.isArray(child.marks) && child.marks.find(mark => mark?.type === 'link')?.attrs?.href
       const embed = link && child.text === link && socialEmbed(link)
-      if (embed) return h(Embed, { key: key + ':' + embed.url, embed, en })
+      if (embed) return h(Embed, { key: key + ':' + embed.url, embed, en, allowAutoLoad })
     }
     if (node.type === 'text') {
       let text = String(node.text || '')

@@ -26,7 +26,10 @@ const embeds = [
 ]
 if (!live) snapshot.posts = snapshot.posts.map(post => post.id === event.id ? {
   ...post,
-  body_document: { type: 'doc', content: embeds.map(([, url]) => ({ type: 'paragraph', content: [{ type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] }] })) },
+  body_document: { type: 'doc', content: [
+    ...Array.from({ length: 60 }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Fixture article paragraph' }] })),
+    ...embeds.map(([, url]) => ({ type: 'paragraph', content: [{ type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] }] })),
+  ] },
 } : post)
 try {
   for (const [mode, width] of [['guest', 390], ['linked', 1440], ['missing', 390], ['invalid', 390]]) {
@@ -82,6 +85,20 @@ try {
           }
           assert.equal(playerRequests, 3)
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+          const preference = page.getByRole('checkbox', { name: '以后自动加载 Instagram 贴文' })
+          await preference.check()
+          await page.goto(PUBLIC_ORIGIN + '/blog/' + event.slug)
+          await page.getByRole('heading', { level: 1, name: event.title }).waitFor()
+          assert.equal(await preference.isChecked(), true)
+          assert.equal(await page.locator('iframe[title="Instagram"]').count(), 0)
+          const request = page.waitForRequest(request => new URL(request.url()).origin === 'https://www.instagram.com')
+          await preference.scrollIntoViewIfNeeded()
+          await request
+          assert.equal(await page.locator('iframe[title="Instagram"]').count(), 1)
+          assert.equal(await page.locator('iframe[title="Facebook"], iframe[title="YouTube"]').count(), 0)
+          await preference.uncheck()
+          await page.locator('iframe[title="Instagram"]').waitFor({ state: 'detached' })
+          console.log('Instagram: remembered consent, viewport loading, and opt-out passed.')
         }
         await page.goto(PUBLIC_ORIGIN + '/?q=')
         const select = page.getByLabel('标签', { exact: true })
