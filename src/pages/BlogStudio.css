@@ -89,3 +89,6 @@
 .bs-scheduled-list{list-style:none;margin:0;padding:0}
 .bs-scheduled-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;padding:10px 0;border-bottom:1px solid #dce9f1}
 .bs-scheduled-list time,.bs-table time{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:650px){
+  .bs-layout .bs-table-wrap{overflow:visible;overscroll-behavior:auto}
+}

@@ -3,7 +3,7 @@ import { isInvalidFcmTokenError } from './fcmErrors.js'
 import { fetchWithRetry } from './retry.js'
 import { authorizePushRequest } from './requestAuth.js'
 import { authorizeNotificationBatch } from './recipientAuth.js'
-import { pushCors, readPushPayload } from './input.js'
+import { pushCors, pushLinks, readPushPayload } from './input.js'
 import { buildFcmMessage } from './message.js'
 import { canManageBlog } from '../../../src/utils/blogAccess.js'
 
@@ -143,7 +143,7 @@ const sendFcmNotification = async (
 }
 
 Deno.serve(async (request) => {
-  const configuredSite = Deno.env.get('SITE_URL') || Deno.env.get('APP_URL') || 'https://chms1chineselanguageclubsystem.vercel.app'
+  const configuredSite = Deno.env.get('SITE_URL') || Deno.env.get('APP_URL') || 'https://chms1clc.org'
   const extraOrigins = [Deno.env.get('ALLOWED_ORIGINS'), configuredSite.replace(/\/+$/, '')].filter(Boolean).join(',')
   const corsHeaders = pushCors(request.headers.get('origin'), extraOrigins)
   if (!corsHeaders) return Response.json({ error: 'Origin not allowed.' }, { status: 403 })
@@ -168,13 +168,8 @@ Deno.serve(async (request) => {
     const notificationRows = Array.isArray(body.notifications)
       ? (body.notifications as NotificationInput[]).filter((item) => item?.user_id && item?.type && item?.title && item?.body)
       : []
-    const url = typeof body.url === 'string' && body.url ? body.url : '/'
     const origin = request.headers.get('origin') || configuredSite
-    const linkUrl = url.startsWith('http')
-      ? url
-      : origin
-        ? new URL(url, origin).toString()
-        : url
+    const { url, link: linkUrl } = pushLinks(body.url, origin)
 
     if (!announcementSync && notificationIds.length === 0 && notificationRows.length === 0) {
       return new Response(JSON.stringify({ error: 'notification_ids or notifications is required.' }), { status: 400, headers: corsHeaders })

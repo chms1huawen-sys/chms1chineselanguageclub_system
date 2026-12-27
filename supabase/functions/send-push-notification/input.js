@@ -3,9 +3,20 @@ const validId = value => typeof value === 'string' && uuid.test(value)
 const maxBody = 3 * 1024 * 1024
 const fail = (status = 400) => { throw Object.assign(new Error(status === 413 ? 'Request too large.' : 'Invalid notification request.'), { status }) }
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max
+const publicOrigin = 'https://chms1clc.org'
+const legacyOrigin = 'https://chms1chineselanguageclubsystem.vercel.app'
+
+export function pushLinks(url, origin) {
+  const target = new URL(url, origin)
+  if (target.origin === legacyOrigin) {
+    const link = publicOrigin + target.pathname + target.search + target.hash
+    return { url: link, link }
+  }
+  return { url, link: target.href }
+}
 
 export function pushOrigins(extra = '') {
-  const allowed = new Set(['https://chms1clc.org', 'https://chms1chineselanguageclubsystem.vercel.app', 'http://localhost:5173', 'http://127.0.0.1:5173'])
+  const allowed = new Set([publicOrigin, legacyOrigin, 'http://localhost:5173', 'http://127.0.0.1:5173'])
   for (const value of extra.split(',')) {
     try {
       const url = new URL(value.trim())
@@ -47,7 +58,7 @@ export function validatePushPayload(body, extraOrigins = '') {
   const url = body.url ?? '/'
   if (!text(url, 2048) || /[\\\s]/.test(url) || url.startsWith('//')) fail()
   let target
-  try { target = new URL(url, 'https://chms1chineselanguageclubsystem.vercel.app') } catch { fail() }
+  try { target = new URL(url, publicOrigin) } catch { fail() }
   if (!pushOrigins(extraOrigins).has(target.origin) || target.username || target.password || (!url.startsWith('/') && !/^https?:\/\//.test(url))) fail()
   return { notification_ids: [...new Set(ids)], notifications, announcement_sync: sync, retry_subscription_id: body.retry_subscription_id, url }
 }

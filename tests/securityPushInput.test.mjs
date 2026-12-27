@@ -1,9 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { pushCors, readPushPayload, validatePushPayload } from '../supabase/functions/send-push-notification/input.js'
+import { pushCors, pushLinks, readPushPayload, validatePushPayload } from '../supabase/functions/send-push-notification/input.js'
 import { authorizeCronRequest } from '../supabase/functions/cronAuth.js'
 
 const id = '10000000-0000-0000-0000-000000000001'
+test('legacy push destinations use the public domain without dropping the destination', () => {
+  const legacy = 'https://chms1chineselanguageclubsystem.vercel.app'
+  const current = 'https://chms1clc.org'
+  const path = '/member?source=push#/blog-management'
+  assert.deepEqual(pushLinks(path, legacy), { url: current + path, link: current + path })
+  assert.deepEqual(pushLinks(legacy + path, current), { url: current + path, link: current + path })
+  assert.deepEqual(pushLinks(path, current), { url: path, link: current + path })
+})
 test('CORS has no wildcard and permits backend calls without Origin', () => {
   assert.equal(pushCors('https://evil.example'), null)
   assert.equal(pushCors('https://chms1chineselanguageclubsystem.vercel.app')['Access-Control-Allow-Origin'], 'https://chms1chineselanguageclubsystem.vercel.app')

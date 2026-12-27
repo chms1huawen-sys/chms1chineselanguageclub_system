@@ -1,5 +1,5 @@
 import { publicHomeUrl } from '../utils/pwaLaunch'
-import { SOURCE_ORIGIN } from '../utils/siteOrigins.js'
+import { PUBLIC_ORIGIN } from '../utils/siteOrigins.js'
 import { useEffect, useState } from 'react'
 import { blogData } from '../utils/blogData'
 import { readBlogBootstrap } from '../utils/blogBootstrap'
@@ -9,7 +9,7 @@ import { blogLogin, canManageBlog } from '../utils/blog'
 import './Blog.css'
 import { brandedSettings, pageTitle, SITE_NAME } from '../utils/siteBrand'
 
-const executiveUrl = SOURCE_ORIGIN + '/member#/executive-management'
+const executiveUrl = PUBLIC_ORIGIN + '/member#/executive-management'
 
 export default function BlogAdminShell({ profile, loading, lang, setLang }) {
   const en = lang === 'en'

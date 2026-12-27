@@ -201,7 +201,7 @@ export default function Dashboard({ currentUserProfile, lang = 'zh', onShowTutor
         supabase.from('events').select('*').gte('date', todayStr).lte('date', weekEndStr).in('type', ['event', 'meeting']).in('color', ['blue', 'green']).neq('title', 'EXEC_DRIVE_LINK').not('title', 'ilike', 'Google Drive%').order('date', { ascending: true }),
         supabase.rpc('get_active_member_count'),
         isLeaveManager
-          ? supabase.from('leave_applications').select('*').order('created_at', { ascending: false }).limit(5)
+          ? supabase.from('leave_applications').select('*', { count: 'exact' }).order('created_at', { ascending: false }).limit(5)
           : Promise.resolve({ data: [] }),
         supabase.from('users').select('id, name, birthday, avatar_url').eq('is_active', true).not('birthday', 'is', null),
         supabase.from('announcements').select('*, author:users(id, name), target_team:teams(id, name)').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(20),
@@ -226,7 +226,7 @@ export default function Dashboard({ currentUserProfile, lang = 'zh', onShowTutor
           latestLeaves = latestLeaves.map(leave => ({ ...leave, applicant: usersById.get(leave.user_id) || null }))
         }
       }
-      const leaveRecords = latestLeaves.length
+      const leaveRecords = leavesResult.count ?? null
       const monthNumber = now.getMonth() + 1
       const thisMonthBirthdays = (birthdaysResult.data || [])
         .filter(user => {
@@ -615,7 +615,7 @@ export default function Dashboard({ currentUserProfile, lang = 'zh', onShowTutor
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                 <div>
                   <p className="text-xs font-black uppercase tracking-wider" style={{ color: '#5f6f87' }}>{card.label}</p>
-                  <p className="text-3xl font-black mt-3" style={{ color: '#1a1a1a' }}>{loading ? '-' : <CountUpNumber value={card.value} />}</p>
+                  <p className="text-3xl font-black mt-3" style={{ color: '#1a1a1a' }}>{loading || card.value == null ? '-' : <CountUpNumber value={card.value} />}</p>
                 </div>
                 <span className="p-3 rounded-2xl" style={{ background: '#f0f7ff', border: '1.5px solid #e0f1ff' }}>
                   <Icon size={20} color={card.color} />
