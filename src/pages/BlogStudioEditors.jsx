@@ -1,5 +1,6 @@
 import BlogArticlePreview from '../components/BlogArticlePreview'
 import { createImagePreview } from '../utils/imagePreview'
+import { prepareSiteImage } from '../utils/siteImageUpload.js'
 import { uploadBlogAsset, cmsIsActive } from '../utils/blogData'
 import { r2SiteUrl } from '../utils/r2Asset.js'
 import BlogPhotoCrop from '../components/BlogPhotoCrop'
@@ -116,8 +117,8 @@ export function StudioSettings({ initial, busy, run, reload, en, setDirty }) {
   async function upload(file, assign) {
     if (!file) return
     await run(async () => {
+      file = await prepareSiteImage(file, createImagePreview, en)
       const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type]
-      if (!ext || file.size > 10 * 1024 * 1024) throw new Error(t('仅支持 JPG、PNG、WEBP，每张最多 10MB。', 'Only JPG, PNG, WEBP, up to 10MB each.'))
       const path = `${crypto.randomUUID()}.${ext}`
       const bucket = supabase.storage.from('blog-site-media')
       const uploaded = await checked(uploadBlogAsset('blog-site-media', path, file))
