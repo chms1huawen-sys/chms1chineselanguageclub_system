@@ -199,5 +199,20 @@ test('R2 upload validates bytes, stays private until referenced, and refuses del
     assert.equal(arbitrary.status,400);assert.equal(objects.size,2)
     const secret=await call({table:'users',action:'select'})
     assert.equal(secret.status,400)
+    // Settings images use a separate namespace and may be previewed before saving.
+    const uploadSite=()=>handler(new Request('https://chms1clc.org/api/blog-admin/upload',{method:'POST',headers:{'Content-Type':'image/jpeg','x-upload-bucket':'blog-site-media','x-upload-owner':'site'},body:image}),env)
+    const paths=[]
+    for(let i=0;i<2;i++){
+      const uploaded=await uploadSite()
+      assert.equal(uploaded.status,200)
+      const {data}=await uploaded.json();paths.push(data.path)
+      assert.match(data.path,/^site\/r2-/)
+      assert.equal((await call({action:'image',bucket:'blog-site-media',path:data.path})).status,200)
+      assert.equal((await handler(new Request('https://chms1clc.org/api/blog-site-image?'+new URLSearchParams({path:data.path})),env)).status,404)
+    }
+    assert.notEqual(paths[0],paths[1])
+    const settings={hero_path:'https://chms1clc.org/api/blog-site-image?'+new URLSearchParams({path:paths[1]}),content:{about_image:'https://chms1clc.org/api/blog-site-image?'+new URLSearchParams({path:paths[0]})}}
+    assert.equal((await call({table:'blog_settings',action:'update',values:settings,filters:[{column:'id',value:1}]})).status,200)
+    for(const path of paths)assert.equal((await handler(new Request('https://chms1clc.org/api/blog-site-image?'+new URLSearchParams({path})),env)).status,200)
   }finally{sql.close()}
 })

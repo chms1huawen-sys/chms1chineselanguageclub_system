@@ -1,5 +1,6 @@
 import { publicationYear } from '../utils/blogPresentation'
 import { blogStudioTime } from '../utils/blogStudioTime'
+import { shouldRefreshStudioOnReturn } from '../utils/blogStudioRefresh.js'
 import { publicHomeUrl } from '../utils/pwaLaunch'
 import { brandedSettings } from '../utils/siteBrand'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -96,7 +97,7 @@ export default function BlogManagement({ profile, lang = 'zh', onSiteChange }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowed])
   const refreshOnReturn = useEffectEvent(() => {
-    if (allowed && !loading && !dirty && !editor && !document.hidden) run(load, '')
+    if (shouldRefreshStudioOnReturn({ allowed, loading, dirty, editing: !!editor, hidden: document.hidden, tab })) run(load, '')
   })
   useEffect(() => {
     const refresh = () => refreshOnReturn()

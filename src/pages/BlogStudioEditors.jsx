@@ -133,7 +133,7 @@ export function StudioSettings({ initial, busy, run, reload, en, setDirty }) {
         console.warn('Image preview unavailable; keeping original.', error.message)
       }
       assign(await cmsIsActive() ? r2SiteUrl(displayPath) : bucket.getPublicUrl(displayPath).data.publicUrl)
-    }, t('图片已上传；保存设置后公开生效。', 'Image uploaded. Save settings to publish the change.'))
+    }, t('图片已上传；保存设置后公开生效。', 'Image uploaded. Save settings to publish the change.'), false)
   }
   return <form className="bs-editor" onSubmit={e => { e.preventDefault(); run(async () => {
       const start = Number(content.stats_start_year), end = Number(content.stats_end_year || new Date().getFullYear())
