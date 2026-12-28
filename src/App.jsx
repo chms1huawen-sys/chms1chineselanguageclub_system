@@ -12,7 +12,6 @@ import { useMemberInstall } from './utils/useMemberInstall'
 import { readStoredMemberSession } from './utils/memberSessionRecovery'
 import { showForegroundPush, withPushTimeout } from './utils/pushRuntime'
 import { navigateMemberLink, navigatePublicLink } from './utils/publicNavigation'
-import { publicHomeUrl } from './utils/pwaLaunch'
 const MemberShell = lazy(loadMemberShell)
 const storedMemberSession = () => readStoredMemberSession(import.meta.env.VITE_SUPABASE_URL, window)
 
@@ -273,7 +272,7 @@ export default function App() {
       if (error) throw error
       setUser(null)
       setProfile(null)
-      window.location.assign(publicHomeUrl())
+      window.location.assign('/member#/login')
     } catch {
       window.alert(lang === 'zh' ? '退出失败，请检查网络后重试。' : 'Could not sign out. Check your connection and try again.')
     } finally {

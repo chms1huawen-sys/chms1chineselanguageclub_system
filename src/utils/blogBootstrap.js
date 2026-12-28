@@ -14,7 +14,7 @@ export function readBlogBootstrap() {
 
 export function publicBlogArticle(post, media = [], links = []) {
   if (!post || post.status !== 'published') return null
-  const fields = ['id', 'slug', 'title', 'summary', 'author', 'body', 'body_document', 'cover_path', 'credit', 'published_at', 'event_date', 'location', 'content_type', 'book_details', 'behind_scenes', 'video_url', 'tags', 'tag_ids', 'category_id', 'event_id', 'related_ids', 'status']
+  const fields = ['id', 'slug', 'title', 'summary', 'author', 'body', 'body_document', 'cover_path', 'credit', 'published_at', 'event_date', 'location', 'content_type', 'book_details', 'behind_scenes', 'video_url', 'tags', 'tag_ids', 'category_id', 'event_id', 'related_ids', 'status', 'has_original_album']
   return {
     post: Object.fromEntries(fields.map(key => [key, post[key]])),
     media: media.map(photo => Object.fromEntries(['id', 'path', 'caption', 'crop', 'width_percent'].map(key => [key, photo[key]]))),

@@ -197,7 +197,7 @@ export function cmsOperation(source, command, profile, now = new Date().toISOStr
 }
 
 export function publicCmsSnapshot(data, now = Date.now()) {
-  return makePublicSnapshot({ settings: data.blog_settings[0], posts: data.blog_posts, media: data.blog_media, links: data.blog_links, categories: data.blog_categories, tags: data.blog_tags }, now)
+  return makePublicSnapshot({ settings: data.blog_settings[0], posts: data.blog_posts, media: data.blog_media, links: data.blog_links, downloads: data.blog_downloads, categories: data.blog_categories, tags: data.blog_tags }, now)
 }
 
 export function cmsRecordKey(table, row) { return keyOf(table, row) }

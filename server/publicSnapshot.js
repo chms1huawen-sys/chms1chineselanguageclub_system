@@ -60,6 +60,7 @@ export function snapshotSource(env, client = createClient, request = fetch) {
   return {
     async checkDue(current) {
       const migrated = await d1.read()
+      if (current?.posts?.some(post => typeof post.has_original_album !== 'boolean')) return true
       if (migrated.active) return migrated.revision !== current.cmsRevision
       const result = await db.rpc('blog_publish_due')
       if (result.error) throw new Error('Scheduled publishing unavailable')

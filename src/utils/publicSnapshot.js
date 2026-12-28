@@ -1,5 +1,6 @@
 import { publicBlogArticle, publicBlogSettings } from './blogBootstrap.js'
 import { MOMENT_COUNT } from './blogFeed.js'
+import { originalAlbumUrl } from './blogDownload.js'
 
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]))
 const settingsKeys = ['site_name', 'about_image', 'about_image_crop', 'about_notes', 'about_title', 'about_board_title', 'latest_title', 'featured_title', 'albums_title', 'submission_note', 'submission_note_en', 'hero_title', 'hero_subtitle', 'hero_cta', 'hero_link', 'hero_fit', 'hero_position', 'hero_tone', 'hero_default_enabled', 'hero_interval', 'hero_path_crop', 'hero_mobile_crop', 'stats_posts_label', 'stats_members_label', 'stats_years_label', 'stats_members', 'stats_start_year', 'stats_end_year']
@@ -12,6 +13,8 @@ const bookKeys = ['author', 'author_bio', 'price', 'published_on', 'pages', 'isb
 export function makePublicSnapshot(input, now = Date.now()) {
   const posts = input.posts.filter(row => row.status === 'published' && !row.deleted_at).map(row => {
     const post = { ...publicBlogArticle(row).post, ...pick(row, postExtra) }
+    post.has_original_album = (input.downloads || []).some(item => item.post_id === row.id && originalAlbumUrl(item.drive_url)) ||
+      input.links.some(item => item.post_id === row.id && ['drive', 'download'].includes(item.type) && originalAlbumUrl(item.url))
     if (post.book_details) post.book_details = { ...pick(post.book_details, bookKeys), purchase_links: social(post.book_details.purchase_links) }
     return post
   })
