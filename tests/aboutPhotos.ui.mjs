@@ -5,12 +5,12 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'
 const origin=process.env.TEST_ORIGIN||'http://127.0.0.1:5187'
 const browser=await chromium.launch({channel:'chrome'})
 await mkdir('test-results/about-photos',{recursive:true})
-try{for(const width of [1440,1024,390])for(const uncropped of [false,true]){
+try{for(const width of [1440,1024,390])for(const uncropped of process.env.ABOUT_SAVED_ONLY==='1'?[false]:[false,true]){
  const p=await browser.newPage({viewport:{width,height:940}}),errors=[]
  p.on('pageerror',e=>errors.push(e.message))
  if(uncropped)await p.route('**/api/blog-public',async route=>{const response=await route.fetch(),data=await response.json();data.settings.content.about_image_crop=null;await route.fulfill({json:data})})
  for(const path of ['/','/about']){
-  await p.goto(origin+path);const photo=p.locator('.blog-community-photo');await photo.waitFor({state:'attached'});await p.locator('.blog-community').scrollIntoViewIfNeeded()
+  await p.goto(origin+path,{waitUntil:'domcontentloaded'});const photo=p.locator('.blog-community-photo');await photo.waitFor({state:'attached'});await p.locator('.blog-community').scrollIntoViewIfNeeded()
   const consent=p.getByRole('button',{name:'不允许',exact:true});if(await consent.isVisible())await consent.click()
   if(uncropped)await p.waitForFunction(()=>document.querySelector('.blog-community-photo')?.tagName==='IMG')
   await p.evaluate(()=>document.fonts.ready)
@@ -27,6 +27,7 @@ try{for(const width of [1440,1024,390])for(const uncropped of [false,true]){
    assert.ok(Math.abs(geometry.height-baseline.height)<.5,'homepage centering must not resize the photo')
   }
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+  assert.deepEqual(await p.locator('.blog-community-counts dd').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color)),['rgb(57, 125, 166)','rgb(173, 85, 113)','rgb(86, 133, 103)'],'statistics colors must match across home and About')
   if(!uncropped)await p.locator('.blog-community').screenshot({path:'test-results/about-photos/'+(path==='/'?'home':'about')+'-'+width+'.png'})
  }
  assert.deepEqual(errors,[]);console.log(width,uncropped?'original image':'saved crop','home X-only centering and About aspect ratio passed');await p.close()

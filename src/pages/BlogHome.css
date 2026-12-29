@@ -148,7 +148,6 @@
 .blog-home .blog-post[data-cover=false] .blog-post-copy { justify-content: center; }
 .blog-home .blog-album:only-child { max-width: 720px; grid-column: 1/-1; }
 .blog-home .blog-community { align-items: center; }
-.blog-home .blog-community-counts > div dd { color: var(--home-accent); }
 .blog-home .blog-footer { padding-block: 24px; gap: 20px; }
 .blog-public .blog-footer a:focus-visible,.blog-public .blog-nav a:focus-visible,.blog-public .blog-nav button:focus-visible { outline: 3px solid #287b9c; outline-offset: 3px; }
 @media (max-width: 1100px) and (min-width: 701px) {
