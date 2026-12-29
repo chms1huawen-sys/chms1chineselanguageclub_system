@@ -1,6 +1,7 @@
 import { publicBlogArticle, publicBlogSettings } from './blogBootstrap.js'
 import { MOMENT_COUNT } from './blogFeed.js'
 import { originalAlbumUrl } from './blogDownload.js'
+import { normalizeAnnualAlbums } from './annualAlbumDesign.js'
 
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]))
 const settingsKeys = ['site_name', 'about_image', 'about_image_crop', 'about_notes', 'about_title', 'about_board_title', 'latest_title', 'featured_title', 'albums_title', 'submission_note', 'submission_note_en', 'hero_title', 'hero_subtitle', 'hero_cta', 'hero_link', 'hero_fit', 'hero_position', 'hero_tone', 'hero_default_enabled', 'hero_interval', 'hero_path_crop', 'hero_mobile_crop', 'stats_posts_label', 'stats_members_label', 'stats_years_label', 'stats_members', 'stats_start_year', 'stats_end_year']
@@ -21,6 +22,7 @@ export function makePublicSnapshot(input, now = Date.now()) {
   const ids = new Set(posts.map(post => post.id))
   const content = input.settings.content || {}
   const publicContent = { ...pick(content, settingsKeys), social_links: social(content.social_links) }
+  if (content.annual_albums !== undefined) publicContent.annual_albums = normalizeAnnualAlbums(content.annual_albums)
   publicContent.hero_slides = (Array.isArray(content.hero_slides) ? content.hero_slides : []).map(row => ({ ...pick(row, ['path', 'title', 'subtitle', 'title_en', 'subtitle_en', 'cta', 'link', 'enabled', 'position', 'tone', 'fit']), crop: crop(row.crop), mobile_crop: crop(row.mobile_crop) }))
   if (content.sections) publicContent.sections = pick(content.sections, settingsKeys)
   for (const key of ['about_image_crop', 'hero_path_crop', 'hero_mobile_crop']) if (content[key]) publicContent[key] = crop(content[key])

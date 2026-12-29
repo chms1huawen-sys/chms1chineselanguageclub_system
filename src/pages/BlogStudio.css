@@ -33,7 +33,8 @@
 .bs-layout{font-family:var(--club-font);--studio-radius:var(--club-radius-control)}
 .bs-layout ::selection{background:#cce6ff;color:#163e5f}
 .bs-layout :is(input,textarea){caret-color:#2b78ab}
-.bs-layout :is(.bs-table-wrap,.bs-sidebar nav,.bs-checkbox-list){scrollbar-width:thin;scrollbar-color:#9bbdd4 transparent;overscroll-behavior:contain}
+.bs-layout :is(.bs-sidebar nav,.bs-checkbox-list){scrollbar-width:thin;scrollbar-color:#9bbdd4 transparent;overscroll-behavior:contain}
+.bs-layout .bs-table-wrap{scrollbar-width:thin;scrollbar-color:#9bbdd4 transparent;overscroll-behavior:auto;touch-action:pan-x pan-y}
 .bs-sidebar{background:#eaf4fc;color:#294f69;border-right:1px solid #dce9f2;padding:28px 14px}
 .bs-sidebar-title{padding:0 12px 24px;font-size:17px;color:#284e69}
 .bs-sidebar nav{gap:8px}

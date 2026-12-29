@@ -42,6 +42,27 @@ function setup(fetchOrigin = async () => new Response('<html>Member</html>', { h
   return { worker, env, objects, assets: () => assets, set: (value, advance = 16000) => { clock += advance; data = pack(value, clock) }, corrupt: () => { clock += 16000; corrupt = true }, request: path => worker.fetch(new Request('https://preview.example' + path), env) }
 }
 
+test('all public routes share release assets while member HTML stays unchanged', async () => {
+  const state = setup()
+  state.env.PUBLIC_HOMEPAGE_RUNTIME = 'album-v1'
+  const calls = []
+  state.env.ASSETS.fetch = async request => {
+    calls.push(new URL(request.url).pathname)
+    return new Response('<head><script type="module" src="/assets/release.js"></script><link rel="stylesheet" href="/assets/release.css"></head>')
+  }
+  const home = await state.worker.fetch(new Request('https://chms1clc.org/'), state.env)
+  assert.equal(home.status, 200)
+  assert.match(await home.text(), /assets\/release.js/)
+  for (const path of ['/literature','/activities','/bookroom','/news','/about','/blog/one']) {
+    const page = await state.worker.fetch(new Request('https://chms1clc.org'+path), state.env)
+    assert.equal(page.status,200)
+    assert.match(await page.text(), /assets\/release.js/)
+  }
+  const member = await state.worker.fetch(new Request('https://chms1clc.org/member'), state.env)
+  assert.equal(await member.text(), '<html>Member</html>')
+  assert.deepEqual(calls, ['/public-home-template.txt'])
+})
+
 test('manual sync forwards only the caller token to the existing publisher and refreshes the public copy', async () => {
   const site = 'https://chms1clc.org'
   let calls = 0, upstreamStatus = 403

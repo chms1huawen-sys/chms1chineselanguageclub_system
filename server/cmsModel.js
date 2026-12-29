@@ -1,5 +1,6 @@
 import { canManageBlog } from '../src/utils/blogAccess.js'
 import { makePublicSnapshot } from '../src/utils/publicSnapshot.js'
+import { validateAnnualAlbums } from '../src/utils/annualAlbumDesign.js'
 
 export const CMS_TABLES = ['blog_posts', 'blog_albums', 'blog_media', 'blog_links', 'blog_downloads', 'blog_post_albums', 'blog_settings', 'blog_categories', 'blog_tags', 'blog_years']
 export const cmsError = (message, status = 400) => Object.assign(new Error(message), { status })
@@ -13,6 +14,9 @@ const fail = (message, status) => { throw cmsError(message, status) }
 export function validateCms(data) {
   if (!data || CMS_TABLES.some(table => !Array.isArray(data[table]) || data[table].length > 10000)) fail('CMS_INVALID_IMPORT')
   if (data.blog_settings.length !== 1 || data.blog_settings[0].id !== 1) fail('CMS_SETTINGS_REQUIRED')
+  if (data.blog_settings[0].content?.annual_albums !== undefined) {
+    try { validateAnnualAlbums(data.blog_settings[0].content.annual_albums) } catch { fail('CMS_INVALID_ALBUM_DESIGN') }
+  }
   for (const table of CMS_TABLES) {
     const ids = new Set()
     for (const row of data[table]) {

@@ -1,0 +1,9 @@
+.blog-public .blog-moments-section{position:relative;padding:0;background:none;border:0;box-shadow:none;border-radius:0;scroll-snap-align:center;scroll-snap-stop:normal}
+.moments-album-host{display:block;position:relative;min-height:0;aspect-ratio:1.95}
+.moments-accessible-title{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.moments-album-status{position:absolute;top:45%;left:0;right:0;text-align:center;color:#24476b}
+.moments-album-status button,.moments-album-status a{margin:8px}
+:root:has(.blog-home .blog-moments-section){scroll-snap-type:y proximity}
+.blog-home:has(.blog-moments-section) .blog-footer{scroll-snap-align:end;scroll-snap-stop:normal}
+@media(prefers-reduced-motion:reduce){:root:has(.blog-home .blog-moments-section){scroll-snap-type:none}}
+@media(max-width:699px){.moments-album-host{aspect-ratio:1}}

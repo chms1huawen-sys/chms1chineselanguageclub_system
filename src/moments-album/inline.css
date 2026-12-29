@@ -1,0 +1,12 @@
+.album-root{position:relative;aspect-ratio:1.95;background:transparent}
+.album-root main#shelf{height:100%;min-height:0;gap:0}
+#shelf-reveal{width:calc(100% - 16px)}
+#stage{position:absolute;inset:0;overflow:hidden;background:transparent}
+.flight{position:absolute}
+#reader,.moment-link,.paper,.stf__parent{touch-action:pan-y}
+#counter{bottom:2px}
+.album-empty{position:absolute;left:0;right:0;top:65%;margin:0;text-align:center;color:#24476b}
+.slot[hidden]{display:none}
+.has-custom-front .custom-year,.album-root[data-front-custom=true] #reader .custom-year,.album-root[data-front-custom=true] .return-volume .custom-year{visibility:hidden}
+.has-custom-spine .spine,.album-root[data-spine-custom=true] .return-binding{color:transparent!important}
+@media(max-width:699px){.album-root{aspect-ratio:1}.album-root main#shelf{min-height:0}}

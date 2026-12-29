@@ -1,3 +1,4 @@
+import MomentsAlbum from '../components/MomentsAlbum'
 import { cropStyles } from '../utils/photoCrop'
 import { signBlogImage } from '../utils/blogImages'
 import { blogMediaUrl } from '../utils/blogMediaUrl'
@@ -22,13 +23,13 @@ import { socialEmbed } from '../utils/socialEmbed'
 import { readBlogBootstrap, readBlogArticleBootstrap, publicBlogSettings } from '../utils/blogBootstrap'
 import { SITE_NAME, MEMBER_NAME, siteName, pageTitle } from '../utils/siteBrand'
 import { safeSocialLink } from '../utils/socialLink'
-import { compareStories, featuredStories, HOME_STORY_COUNT, STORY_PAGE_SIZE, MOMENT_COUNT } from '../utils/blogFeed'
+import { compareStories, featuredStories, HOME_STORY_COUNT, STORY_PAGE_SIZE } from '../utils/blogFeed'
 import { clubStatistics, matchesPublicSearch, submissionNote, publicationYear } from '../utils/blogPresentation'
 import BlogNavigation, { SocialLinks } from '../components/BlogNavigation'
 import { sections, sectionOf, publicCategories, postTags, safeColor } from '../utils/blogContent'
 import { readPublicSnapshot } from '../utils/publicSnapshotClient'
 import { memberBlogExtras } from '../utils/blogData'
-import { snapshotArticle, snapshotMoments } from '../utils/publicSnapshot'
+import { snapshotArticle } from '../utils/publicSnapshot'
 
 const localPath = value => typeof value === 'string' && /^\/(?!\/)[^\\\s]*$/.test(value) && !value.includes('..')
 const webLink = value => {
@@ -129,7 +130,6 @@ export default function Blog({ profile, lang, setLang }) {
   const [posts, setPosts] = useState([])
   const [article, setArticle] = useState(initialArticle?.post || null)
   const [categories, setCategories] = useState([])
-  const [moments, setMoments] = useState([])
   const [tagLibrary, setTagLibrary] = useState([])
   const [media, setMedia] = useState(initialArticle?.media || [])
   const [links, setLinks] = useState(initialArticle?.links || [])
@@ -175,7 +175,7 @@ export default function Blog({ profile, lang, setLang }) {
           if (active) {
             setSettings(snapshot.settings); setCategories(snapshot.categories); setTagLibrary(snapshot.tags)
             setPosts(snapshot.posts); setArticle(current?.post || null); setMedia(current?.media || [])
-            setLinks(current?.links || []); setMoments(view === 'home' && !slug ? snapshotMoments(snapshot) : []); setLoading(false)
+            setLinks(current?.links || []); setLoading(false)
           }
           if (current && readMemberLinks) {
             try {
@@ -202,7 +202,6 @@ export default function Blog({ profile, lang, setLang }) {
           return articles
         }
         let current = null
-        let articles = []
         if (slug) {
           const due = supabase.rpc('blog_publish_due').then(result => { if (result.error) throw result.error }).catch(() => {})
           let result = await supabase.from('blog_posts').select('*').eq('status', 'published').eq('slug', slug).maybeSingle()
@@ -218,7 +217,7 @@ export default function Blog({ profile, lang, setLang }) {
         } else {
           const schedule = await supabase.rpc('blog_publish_due')
           if (schedule.error) throw schedule.error
-          articles = await feed()
+          await feed()
           if (active) setLoading(false)
         }
         if (current) {
@@ -232,13 +231,6 @@ export default function Blog({ profile, lang, setLang }) {
               applyMemberExtras(current, publicLinks, await memberBlogExtras(current.id))
             } catch { if (active) setError('extras') }
           }
-        } else if (view === 'home') {
-          const items = await Promise.all(articles.filter(item => item.content_type === 'event' && item.show_in_moments !== false).slice(0, MOMENT_COUNT).map(async event => {
-            const photos = await rows(supabase.from('blog_media').select('*').eq('post_id', event.id).order('position').limit(1))
-            const path = photos[0]?.path || event.cover_path
-            return path ? { ...event, moment_path: path } : null
-          }))
-          if (active) setMoments(items.filter(Boolean))
         }
         await metadataReady
       } catch { if (active) setError('load') }
@@ -329,7 +321,7 @@ export default function Blog({ profile, lang, setLang }) {
           {searching && <div className="blog-categories"><button aria-pressed={!category} onClick={() => { setCategory(''); setPage(1) }}>{t('全部', 'All')}</button>{scopedCategories.map(item => <button key={item.id} aria-pressed={category === item.id} onClick={() => { setCategory(item.id); setPage(1) }}>{item.icon} {item.name}</button>)}</div>}
           <div className="blog-post-grid">{filtered.slice(0, visibleCount).map(card)}</div>{!filtered.length && <p className="blog-empty">{t('暂无符合条件的公开文章。', 'No published stories match your filters.')}</p>}{filtered.length > visibleCount && <button className="blog-more" onClick={() => setPage(value => value + 1)}>{t('更多文章', 'Load more')}</button>}
         </section>
-        {view === 'home' && !searching && <>{featuredPosts.length > 0 && <section className="blog-public-section"><div className="blog-section-heading"><div><p className="blog-eyebrow">EDITOR’S PICKS</p><h2>{override('featured_title', t('精选内容', 'Featured stories'))}</h2></div><BookOpen size={28} /></div><div className="blog-post-grid">{featuredPosts.map(card)}</div></section>}<section className="blog-public-section blog-album-section" id="albums"><div className="blog-section-heading"><div><p className="blog-eyebrow">MOMENTS WORTH REMEMBERING</p><h2>{override('albums_title', t('活动影像', 'Moments'))}</h2></div><Camera size={28} /></div><div className="blog-album-grid">{moments.map(item => <a key={item.id} className="blog-album" href={blogPath(item.slug)}><BlogImage path={item.moment_path} alt={item.title} loading="lazy" /><span><strong>{item.title}</strong><small>{yearOf(item)}</small></span></a>)}</div>{!moments.length && <p className="blog-empty">{t('活动影像即将更新。', 'Activity photos are coming soon.')}</p>}</section>{about}</>}
+        {view === 'home' && !searching && <>{featuredPosts.length > 0 && <section className="blog-public-section"><div className="blog-section-heading"><div><p className="blog-eyebrow">EDITOR’S PICKS</p><h2>{override('featured_title', t('精选内容', 'Featured stories'))}</h2></div><BookOpen size={28} /></div><div className="blog-post-grid">{featuredPosts.map(card)}</div></section>}<MomentsAlbum title={override('albums_title', t('精彩瞬间', 'Moments'))} en={en} />{about}</>}
       </>}
     </main><footer className="blog-footer"><div><strong>{settings.title}</strong><p>{settings.contact || settings.subtitle}</p></div><div><p>{t('让故事留下，让精神延续', 'Stories today. Memories for tomorrow.')}</p><span>© {new Date().getFullYear()} CHMS1 Chinese Language Club</span></div><a href="/member#/">{t('会员系统', 'Member system')} <ArrowRight size={16} /></a>{!isPublicPreview() && <a href="/?app=blog">{t('安装 Blog 首页', 'Install Blog home')}</a>}<SocialLinks links={content.social_links || []} /></footer>
     {lightbox && <div ref={dialogRef} className="blog-lightbox" role="dialog" aria-modal="true" aria-label={t('照片查看', 'Photo viewer')} onClick={event => { if (event.target === event.currentTarget) setLightbox(null) }}><button ref={closeRef} className="blog-lightbox-close" aria-label={t('关闭', 'Close')} onClick={() => setLightbox(null)}><X /></button><button aria-label={t('上一张', 'Previous')} onClick={() => setLightbox(value => ({ ...value, index: (value.index + value.photos.length - 1) % value.photos.length }))}><ChevronLeft /></button><figure><BlogImage path={lightbox.photos[lightbox.index].path} alt={lightbox.photos[lightbox.index].caption || lightbox.title} /><figcaption aria-live="polite">{lightbox.photos[lightbox.index].caption || lightbox.title} ({lightbox.index + 1}/{lightbox.photos.length})</figcaption></figure><button aria-label={t('下一张', 'Next')} onClick={() => setLightbox(value => ({ ...value, index: (value.index + 1) % value.photos.length }))}><ChevronRight /></button></div>}

@@ -17,6 +17,8 @@ import { adminTagNames } from '../utils/blogAdminTags'
 import { safePublicLink } from '../utils/blogContent'
 import StudioMedia, { StudioImage } from './BlogStudioMedia'
 import LoginSettingsEditor from '../components/LoginSettingsEditor'
+import AnnualAlbumSettings from '../components/AnnualAlbumSettings.jsx'
+import { validateAnnualAlbums } from '../utils/annualAlbumDesign.js'
 
 const BlogRichEditor = lazy(() => import('../components/BlogRichEditor'))
 
@@ -105,7 +107,7 @@ export function StudioPostEditor({ initial, data, busy, run, reload, setDirty, d
   </>
 }
 
-export function StudioSettings({ initial, busy, run, reload, en, setDirty }) {
+export function StudioSettings({ initial, busy, run, reload, en, setDirty, albumYears = [] }) {
   const t = (zh, english) => en ? english : zh
   const [site, setSite] = useState(() => brandedSettings({ ...initial, content: { hero_slides: [], hero_interval: 6, ...initial.content } }))
   const [cropping, setCropping] = useState(null)
@@ -114,15 +116,16 @@ export function StudioSettings({ initial, busy, run, reload, en, setDirty }) {
   const change = (key, value) => { setSite(s => ({ ...s, [key]: value })); setDirty(true) }
   const changeContent = (key, value) => { setSite(s => ({ ...s, content: { ...s.content, [key]: value } })); setDirty(true) }
   const changeSlide = (index, key, value) => changeContent('hero_slides', slides.map((slide, i) => i === index ? { ...slide, [key]: value } : slide))
-  async function upload(file, assign) {
+  async function upload(file, assign, { preserveDimensions = false } = {}) {
     if (!file) return
-    await run(async () => {
-      file = await prepareSiteImage(file, createImagePreview, en)
+    return await run(async () => {
+      if (!preserveDimensions) file = await prepareSiteImage(file, createImagePreview, en)
       const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type]
       const path = `${crypto.randomUUID()}.${ext}`
       const bucket = supabase.storage.from('blog-site-media')
       const uploaded = await checked(uploadBlogAsset('blog-site-media', path, file))
       let displayPath = uploaded.path || path
+      if (preserveDimensions) { assign(await cmsIsActive() ? r2SiteUrl(displayPath) : bucket.getPublicUrl(displayPath).data.publicUrl); return }
       try {
         const preview = await createImagePreview(file)
         if (preview) {
@@ -138,11 +141,13 @@ export function StudioSettings({ initial, busy, run, reload, en, setDirty }) {
   }
   return <form className="bs-editor" onSubmit={e => { e.preventDefault(); run(async () => {
       const start = Number(content.stats_start_year), end = Number(content.stats_end_year || new Date().getFullYear())
+      if (content.annual_albums !== undefined) validateAnnualAlbums(content.annual_albums)
       if (content.stats_start_year && (!Number.isInteger(start) || start < 1 || start > end)) throw new Error(t('开始年份必须小于或等于结束年份。', 'Start year must not exceed the end year.'))
       if (content.hero_link && !safePublicLink(content.hero_link)) throw new Error(t('默认首页链接必须为站内路径或 HTTP(S) 网址。', 'The introduction link must be a local path or HTTP(S) URL.'))
       if ((content.social_links || []).some(link => !link.label?.trim() || !safeSocialLink(link.url, link.platform))) throw new Error(t('请填写社媒名称和有效的网址或邮箱地址。', 'Enter a social label and valid URL or email address.')); if (slides.some(s => s.link && !safePublicLink(s.link))) throw new Error(t('轮播链接必须为站内路径或 HTTP(S) 网址。', 'Slide links must be local paths or HTTP(S) URLs.')); if (!content.site_name?.trim()) throw new Error(t('请填写网站全名。', 'Enter the full website name.')); const values = Object.fromEntries(['title', 'subtitle', 'intro', 'about', 'contact', 'hero_path', 'content'].map(key => [key, site[key]])); await checked(blogData.from('blog_settings').update(values).eq('id', 1).select().single()); setDirty(false); await reload() }) }}><fieldset disabled={busy}>
     <SocialEditor allowEmail value={content.social_links || []} onChange={links => changeContent('social_links', links)} en={en} />
     <LoginSettingsEditor value={content.member_login} onChange={value => changeContent('member_login', value)} upload={upload} onCrop={setCropping} en={en} />
+    <AnnualAlbumSettings value={content.annual_albums} onChange={value => changeContent('annual_albums', value)} upload={upload} years={albumYears} en={en} />
     <section className="bs-section"><h2>{t('首页简介', 'Homepage introduction')}</h2><label>{t('说明栏标题', 'Board title')}<input value={content.about_board_title || ''} onChange={e => changeContent('about_board_title', e.target.value)} /></label><label>{t('首页简短介绍（与关于我们详情分别编辑）', 'Homepage summary (separate from About page)')}<textarea rows={7} value={content.about_notes ?? site.about ?? ''} onChange={e => changeContent('about_notes', e.target.value)} /></label></section>
     <section className="bs-section"><h2>{t('网站文字', 'Site text')}</h2><ValidatedField>{t('网站全名（搜索与分享）', 'Full website name (search and sharing)')}<input required maxLength={100} value={content.site_name || ''} onChange={e => changeContent('site_name', e.target.value)} /></ValidatedField><div className="bs-form-grid">{[['title', '网站标题 / 导航简称', 'Site title / navigation name'], ['subtitle', '学校 / 副标题', 'School / subtitle'], ['intro', '首页短句', 'Introduction'], ['contact', '联系资料', 'Contact']].map(([key, zh, english]) => <label key={key}>{t(zh, english)}<textarea required={key === 'title'} rows={2} value={site[key] || ''} onChange={e => change(key, e.target.value)} /></label>)}</div><label>{t('关于我们页面：详细介绍', 'About page: full introduction')}<textarea rows={6} value={site.about || ''} onChange={e => change('about', e.target.value)} /></label><div className="bs-form-grid">{[['hero_title', '默认首页画面主标题', 'Introduction slide title'], ['hero_subtitle', '默认首页画面副标题', 'Introduction slide subtitle'], ['hero_cta', '探索按钮文字（轮播默认）', 'Default carousel button text'], ['hero_link', '默认首页画面链接', 'Introduction slide link'], ['latest_title', '最新内容标题', 'Latest section title'], ['featured_title', '精选内容标题', 'Featured section title'], ['albums_title', '活动影像标题', 'Moments section title'], ['about_title', '介绍区域标题', 'About section title']].map(([key, zh, english]) => <label key={key}>{t(zh, english)}<input value={content[key] || ''} onChange={e => changeContent(key, e.target.value)} /></label>)}</div></section>
     <section className="bs-section"><h2>{t('首页统计卡片', 'Homepage statistics')}</h2><div className="bs-form-grid">{[['stats_posts_label', '公开文章卡片名称', 'Public stories label'], ['stats_members_label', '团员人数卡片名称', 'Membership label'], ['stats_years_label', '记录年份卡片名称', 'Years label']].map(([key, zh, english]) => <label key={key}>{t(zh, english)}<input value={content[key] || ''} onChange={e => changeContent(key, e.target.value)} /></label>)}<label>{t('现今团员人数', 'Current member count')}<input type="number" min="0" step="1" value={content.stats_members ?? 0} onChange={e => changeContent('stats_members', e.target.value)} /></label><label>{t('记录开始年份', 'Starting year')}<input type="number" min="1" max="9999" step="1" value={content.stats_start_year || ''} onChange={e => changeContent('stats_start_year', e.target.value)} /></label><label>{t('记录结束年份（留空自动采用今年）', 'Ending year (blank uses current year)')}<input type="number" min="1" max="9999" step="1" placeholder={String(new Date().getFullYear())} value={content.stats_end_year || ''} onChange={e => changeContent('stats_end_year', e.target.value)} /></label></div></section>

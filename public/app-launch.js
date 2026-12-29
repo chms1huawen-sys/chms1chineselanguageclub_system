@@ -1,5 +1,25 @@
 // The server cannot see hash routes. Hide public SSR before a member launch paints.
 (() => {
+  // Member HTML deliberately keeps its own release. Crossing into the public
+  // site must load its document rather than render it with that older bundle.
+  if (window.location.origin === 'https://chms1clc.org') {
+    const publicHomeBoundary = event => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const link = event.target.closest?.('a[href]')
+      if (!link || link.target || link.hasAttribute('download')) return
+      const target = new URL(link.href, window.location.href)
+      if (target.origin !== window.location.origin || target.pathname !== '/' || target.hash || target.searchParams.has('app')) return
+      if (document.querySelector('meta[name="public-home-runtime"]')) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      window.location.assign(target.href)
+    }
+    document.addEventListener('click', publicHomeBoundary, true)
+    window.addEventListener('popstate', () => {
+      if (window.location.pathname === '/' && !window.location.hash.startsWith('#/') &&
+          !document.querySelector('meta[name="public-home-runtime"]')) window.location.reload()
+    })
+  }
   // Only test previews leave their host; the formal domain serves members itself.
   const memberBoundary = event => {
     if (!document.querySelector('meta[name="public-static-preview"]')) return

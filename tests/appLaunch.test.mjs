@@ -25,7 +25,7 @@ test('preview capture redirects member links before SPA navigation without chang
   for (const preview of [false, true]) for (const origin of ['https://preview.example', 'https://chms1clc.org']) {
     const listeners = {}
     runInNewContext(script, {
-      URL, window: { location: { href: origin + '/', origin } },
+      URL, window: { location: { href: origin + '/', origin }, addEventListener() {} },
       document: { documentElement: { setAttribute() {} }, querySelector: () => preview ? {} : null,
         addEventListener: (name, handler, capture) => { assert.equal(capture, true); listeners[name] = handler } },
     })
@@ -44,6 +44,25 @@ test('preview capture redirects member links before SPA navigation without chang
       listeners[type]({ target: { closest: () => null } })
     }
   }
+})
+
+test('old member runtime crosses into homepage with a document request, not a soft route', () => {
+  const clicks=[],events={},assignments=[]
+  let release=false,reloads=0
+  const location={href:'https://chms1clc.org/member#/login',origin:'https://chms1clc.org',pathname:'/member',hash:'#/login',assign:value=>assignments.push(value),reload:()=>reloads++}
+  runInNewContext(script, {URL,window:{location,history:{replaceState(){}},addEventListener:(name,handler)=>events[name]=handler},document:{querySelector:selector=>release&&selector.includes('public-home-runtime')?{}:null,documentElement:{setAttribute(){}},addEventListener:(name,handler)=>{if(name==='click')clicks.push(handler)}}})
+  const click=(href,options={})=>{
+    let prevented=false,stopped=false
+    const link={href:new URL(href,location.href).href,target:options.target||'',hasAttribute:()=>!!options.download}
+    const event={button:0,target:{closest:()=>link},preventDefault:()=>prevented=true,stopImmediatePropagation:()=>stopped=true,...options}
+    clicks[0](event);return{prevented,stopped}
+  }
+  assert.deepEqual(click('/'),{prevented:true,stopped:true})
+  assert.deepEqual(assignments,['https://chms1clc.org/'])
+  for(const href of ['/member#/tasks','/blog-admin','/#albums','/?app=blog','https://external.example/'])assert.equal(click(href).prevented,false)
+  for(const options of [{ctrlKey:true},{button:1},{target:'_blank'},{download:true}])assert.equal(click('/',options).prevented,false)
+  location.pathname='/';location.hash='';events.popstate();assert.equal(reloads,1)
+  release=true;assert.equal(click('/').prevented,false);events.popstate();assert.equal(reloads,1)
 })
 
 test('public SEO pages stay visible and explicit blog installs stay public', () => {
