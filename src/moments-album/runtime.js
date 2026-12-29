@@ -186,7 +186,7 @@ function closeBook(){
  part(hinge,'sheet','transform:rotateY(180deg)',leftPage?.innerHTML||'');
  part(hinge,'board','transform:translateZ('+left+'px)',jacket(activeYear));
  part(hinge,'page-edge','left:100%;width:'+left+'px;transform:rotateY(-90deg)');
- const binding=part(vol,'return-binding','width:'+depth+'px;transform:translateZ(-'+right+'px) rotateY(-90deg);font-size:'+24/endScale+'px',activeYear+'<i style="font-size:'+12/endScale+'px">华文学会</i>');
+ const binding=part(vol,'return-binding','width:'+depth+'px;transform:translateZ(-'+right+'px) rotateY(-90deg);font-size:'+24/endScale+'px',themes[activeYear]?.spine?'':activeYear+'<i style="font-size:'+12/endScale+'px">华文学会</i>');
  const p={fold:0,u:0},startAngle=leftPage?-180:-90,clip=x=>Math.max(0,Math.min(1,x));
  function render(){
   const angle=startAngle*(1-p.fold),rad=angle*Math.PI/180;
@@ -297,6 +297,8 @@ const stopReveal=(()=>{
   volume.style.setProperty('--annual-front',theme.front?themeImage(theme.front):year===2026?themeImage(assets['front.webp']):'none');
   volume.style.setProperty('--annual-spine',theme.spine?themeImage(theme.spine):year===2026?themeImage(assets['binding.webp']):'none');
   const spine=volume.querySelector('.spine');
+  spine.replaceChildren();
+  if(!theme.spine&&year!==2026){const label=document.createElement('span');label.className='spine-year';label.textContent=String(year);spine.append(label)}
   spine.style.setProperty('background-image','var(--annual-spine)','important');
   spine.style.setProperty('color',theme.spine?'transparent':year===2026?'':'#24476b','important');
  }
@@ -305,7 +307,7 @@ const stopReveal=(()=>{
   for(const part of ['front','spine','left','right'])viewBody.style.setProperty('--annual-'+part,theme[part]?themeImage(theme[part]):part==='front'||part==='spine'?activeYear===2026?themeImage(assets[part==='front'?'front.webp':'binding.webp']):'none':themeImage(assets['paper.webp']));
   viewBody.dataset.albumYear=activeYear;viewBody.dataset.frontCustom=String(!!theme.front);viewBody.dataset.spineCustom=String(!!theme.spine);
   book.ariaLabel='打开 '+activeYear+' 年相册';stage.ariaLabel=activeYear+' 精彩瞬间';
-  vol.querySelector('.face').innerHTML=jacket(activeYear);vol.querySelector('.spine').innerHTML='<span class="spine-year">'+activeYear+'</span>';
+  vol.querySelector('.face').innerHTML=jacket(activeYear);
   styleVolume(vol,activeYear);
  }
  function refreshBooks(){
