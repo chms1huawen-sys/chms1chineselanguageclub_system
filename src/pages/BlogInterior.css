@@ -3,6 +3,7 @@
 .blog-interior .blog-community { margin-top: 0; padding-top: 4px; border-top: 0; align-items: start; gap: 40px; }
 .blog-interior .blog-community-intro h1 { font-size: 30px; line-height: 1.4; margin: 0 0 16px; font-weight: 700; }
 .blog-interior .blog-community-intro > p { font-size: 16px; line-height: 1.8; }
+.blog-interior .blog-community-photo { height: auto; max-height: none; }
 .blog-interior .blog-community-board { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .blog-interior .blog-community-board h3 { font-size: 21px; }
 .blog-interior .blog-community-board li p { font-size: 17px; line-height: 1.9; }

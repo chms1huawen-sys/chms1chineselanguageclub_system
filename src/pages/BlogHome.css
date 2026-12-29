@@ -44,7 +44,7 @@
 .blog-home .blog-community { align-items: start; gap: 40px; margin-top: 48px; padding: 36px 0 0; }
 .blog-home .blog-community-intro h2 { font-size: 28px; margin-bottom: 12px; }
 .blog-home .blog-community-intro > p { font-size: 16px; line-height: 1.8; color: var(--home-copy); margin-bottom: 20px; }
-.blog-home .blog-community-photo { height: auto; max-height: 200px; width: auto; max-width: 100%; margin-bottom: 20px; }
+.blog-home .blog-community-photo { height: auto; max-height: 200px; width: auto; max-width: 100%; margin-bottom: 20px; margin-inline: auto; }
 .blog-home .blog-community-counts { margin-top: 20px; gap: 10px; }
 .blog-home .blog-community-counts > div { padding: 16px 8px; border-color: var(--home-line); }
 .blog-home .blog-community-counts dt,.blog-home .blog-community-counts small { font-size: 13px; color: var(--home-copy); }
