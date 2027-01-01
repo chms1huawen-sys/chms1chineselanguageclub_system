@@ -5,7 +5,7 @@ import '@fontsource/lxgw-wenkai/400.css'
 import './font.css'
 import inlineCss from './inline.css?raw'
 import { momentsAlbumDefault } from '../utils/momentsAlbumDefault.js'
-import { normalizeAnnualAlbums, validAlbumYear } from '../utils/annualAlbumDesign.js'
+import { ANNUAL_ALBUM_PARTS, normalizeAnnualAlbums, validAlbumYear } from '../utils/annualAlbumDesign.js'
 import asset0 from './assets/front.webp'
 import asset1 from './assets/binding.webp'
 import asset2 from './assets/cloth.webp'
@@ -63,7 +63,7 @@ const albumModel=(()=>{
  function generate(){
   pages=[];const annual=records.filter(p=>Number(p.date.slice(0,4))===activeYear),monthOf=p=>p.date.slice(0,7).replace('.','-'),months=[...new Set(annual.map(monthOf))].sort();
   for(const month of months){const photos=annual.filter(p=>monthOf(p)===month);const n=Math.max(2,Math.ceil(photos.length/3));let pos=0;
-   const screenWidth=size().w/ratio*.946;
+   const screenWidth=paperWidth(pages.length%2);
    let group=0;
    while(pos<photos.length){let count=Math.min(3,Math.max(1,Math.floor((photos.length-pos)/Math.max(1,n-group))));
     while(count>1&&pack(photos.slice(pos,pos+count),pages.length%2,screenWidth).some(p=>p.w/785*screenWidth<72))count--;
@@ -74,7 +74,7 @@ const albumModel=(()=>{
  }
  function seed(){if(!records.length)records=structuredClone(publicRecords)}
  function render(page,index){
-  const side=index%2,placed=pack(page.photos,side,Math.max(200,size().w/ratio*.946));
+  const side=index%2,placed=pack(page.photos,side,Math.max(200,paperWidth(side)));
   const largest=placed.reduce((a,p)=>!a||p.w*p.h>a.w*a.h?p:a,null);
   return placed.map(p=>{
    const title=escape(clean(p.title)),caption=date(p,p.date,2026,page.month);
@@ -88,13 +88,14 @@ const albumModel=(()=>{
 
 function albumPage(title,date,files,i){
  const right=i%2,month=Number(date.slice(5,7)),mm=String(month).padStart(2,'0');
+ const custom=!!themes[activeYear]?.[right?'right':'left'];
  const sticker='<img class="sticker" src="'+assets['trio.webp']+'" alt="">';
  const close='<button class="sticker album-close" aria-label="合上相册" title="合上相册"><img src="'+assets['trio.webp']+'" alt=""></button>';
  const months='<nav class="months" aria-label="相册月份">'+Array.from({length:12},(_,n)=>{const page=photos.findIndex(p=>Number(p[1].slice(5,7))===n+1);return '<button type="button" '+(page<0?'disabled':'data-month-page="'+(page+1)+'"')+' class="'+(month===n+1?'current':'')+'" aria-label="'+(n+1)+'月'+(page<0?'（暂无照片）':'')+'">'+String(n+1).padStart(2,'0')+'</button>'}).join('')+'</nav>';
  const heading=right?months+'<div class="mobile-album-close">'+close+'</div>':
- close+'<div class="team"></div><div class="year">'+(activeYear===2026?'':activeYear)+'</div><div class="month"><em>'+mm+'</em><span>/</span><b>'+['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'][month-1]+'<i>'+['January','February','March','April','May','June','July','August','September','October','November','December'][month-1]+'</i></b></div><div class="cloud"></div><div class="mobile-months">'+months+'</div>';
+ close+'<div class="team">'+(custom?'<strong>我们学会</strong><small>OUR TEAM</small>':'')+'</div><div class="year">'+(custom||activeYear!==2026?activeYear:'')+'</div><div class="month"><em>'+mm+'</em><span>/</span><b>'+['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'][month-1]+'<i>'+['January','February','March','April','May','June','July','August','September','October','November','December'][month-1]+'</i></b></div>'+(custom?'':'<div class="cloud"></div>')+'<div class="mobile-months">'+months+'</div>';
  const pics=albumModel.render(albumModel.pages[i],i);
- return '<div class="leaf"><div class="design-page '+(right?'verso':'recto')+'" aria-label="'+title+' '+date+'"><div class="paper">'+heading+pics+(right?sticker+'<div class="marks"></div>':'')+'<div class="land"></div></div></div></div>';
+ return '<div class="leaf"><div class="design-page '+(right?'verso':'recto')+(custom?' custom-artwork':'')+'" aria-label="'+title+' '+date+'"><div class="paper">'+heading+pics+(right&&!custom?sticker+'<div class="marks"></div>':'')+(custom?'':'<div class="land"></div>')+'</div></div></div>';
 }
 const foley=(()=>{
  let unlocked=false,last=0;
@@ -112,7 +113,8 @@ const motion = Object.freeze({ hover:.25, drop:.22, flight:.7, pause:.15, cover:
 const $=s=>root.querySelector(s), gs=gsap, reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const duration=k=>reduce.matches?.01:motion[k];
 const shelf=$('#shelf'), slots=$('#slots'), stage=$('#stage'), reader=$('#reader'), closeBtn=$('#close'), counter=$('#counter');
-const ratio=972/910, shelfDepth=()=>book.getBoundingClientRect().height*166/934;
+const shelfDepth=()=>book.getBoundingClientRect().height*166/934;
+function pageSize(year=activeYear){const theme=themes[year]||{};return theme.left||theme.right?ANNUAL_ALBUM_PARTS.left:ANNUAL_ALBUM_PARTS.front}
 const defaultAlbum=momentsAlbumDefault(publicRecords);
 const previewYear=validAlbumYear(previewOptions.previewYear)?Number(previewOptions.previewYear):null;
 let activeYear=previewYear??(defaultAlbum.years.includes(defaultAlbum.year)?defaultAlbum.year:defaultAlbum.years.at(-1)??defaultAlbum.year);
@@ -132,8 +134,9 @@ function hover(on){if(mode!=='shelf')return;
 book.onpointerenter=e=>{if(e.pointerType==='mouse')hover(true)};book.onpointerleave=()=>hover(false);
 function bounds(){return {width:viewBody.clientWidth,height:viewBody.clientHeight}}
 function localRect(element){const r=element.getBoundingClientRect(),base=viewBody.getBoundingClientRect();return {left:r.left-base.left,right:r.right-base.left,top:r.top-base.top,width:r.width,height:r.height}}
-function size(){const {width,height}=bounds(),single=width<700,w=Math.max(1,Math.floor(Math.min((width-24)/(single?1:2),(height-40)*ratio,570)));return{single,w,h:w/ratio}}
-function layout(){const {single,w,h}=size(),{width,height}=bounds();Object.assign(reader.style,{width:(single?w:2*w)+'px',height:h+'px',left:(width-(single?w:2*w))/2+'px',top:(height-h)/2+'px'});if(pf){pf.getSettings().minWidth=single?w:w-1;pf.update()}}
+function size(){const {width,height}=bounds(),page=pageSize(),ratio=page.width/page.height,single=width<700,w=Math.max(1,Math.floor(Math.min((width-24)/(single?1:2),(height-40)*ratio,570)));return{single,w,h:w/ratio}}
+function paperWidth(side){return themes[activeYear]?.[side?'right':'left']?size().w:size().h*.946}
+function layout(){const {single,w,h}=size(),{width,height}=bounds();Object.assign(reader.style,{width:(single?w:2*w)+'px',height:h+'px',left:(width-(single?w:2*w))/2+'px',top:(height-h)/2+'px'});if(pf){Object.assign(pf.getSettings(),{width:pageSize().width,height:pageSize().height,minWidth:single?w:w-1});pf.update()}}
 function centerShift(){const {single,w}=size();return single?0:-w/2}
 function aim(){const {w,h}=size(),{width,height}=bounds();return{x:(width-w)/2,y:(height-h)/2,w,h}}
 function origin(){const b=localRect(book);return{x:b.left,y:b.top,h:b.height}}
@@ -150,7 +153,7 @@ function albumMarkup(){albumModel.seed(photos,albumEntries);photos=albumModel.ge
 function reflowAlbum(){if(!pf)return;const temp=document.createElement('div');temp.innerHTML=albumMarkup();pf.turnToPage(0);pf.updateFromHtml([...temp.children]);layout();if(mode==='reading')pf.turnToPage(1)}
 function build(){reader.innerHTML=albumMarkup();
  layout();const {w,single}=size();
- pf=new St.PageFlip(reader,{width:972,height:910,size:'stretch',minWidth:single?w:w-1,minHeight:1,maxWidth:1000,maxHeight:1400,autoSize:false,usePortrait:true,showCover:true,flippingTime:duration('paper')*1000,maxShadowOpacity:motion.shadow,showPageCorners:false,useMouseEvents:false,swipeDistance:24});
+ pf=new St.PageFlip(reader,{width:pageSize().width,height:pageSize().height,size:'stretch',minWidth:single?w:w-1,minHeight:1,maxWidth:1000,maxHeight:1400,autoSize:false,usePortrait:true,showCover:true,flippingTime:duration('paper')*1000,maxShadowOpacity:motion.shadow,showPageCorners:false,useMouseEvents:false,swipeDistance:24});
  let prev=-1,start=0;pf.on('flip',e=>{if(mode==='reading'&&prev!==e.data)foley.turn(performance.now()-start);prev=e.data;loadRange(e.data);counter.value=e.data>0&&e.data<=photos.length?e.data+' / '+photos.length:''});
  pf.on('changeState',e=>{if(!turning&&e.data!=='read')start=performance.now();turning=e.data!=='read'});
  pf.loadFromHTML(reader.querySelectorAll('.leaf'));layout();
@@ -292,6 +295,7 @@ const stopReveal=(()=>{
  let neighbors=[];
  function styleVolume(volume,year){
   const theme=themes[year]||{};
+  const page=pageSize(year);volume.style.aspectRatio=page.width+'/'+page.height;
   volume.classList.toggle('has-custom-front',!!theme.front);
   volume.classList.toggle('has-custom-spine',!!theme.spine);
   volume.style.setProperty('--annual-front',theme.front?themeImage(theme.front):year===2026?themeImage(assets['front.webp']):'none');

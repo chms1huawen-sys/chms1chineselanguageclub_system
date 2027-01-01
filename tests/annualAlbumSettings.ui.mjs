@@ -7,12 +7,18 @@ const browser=await chromium.launch({channel:'chrome'})
 await mkdir('test-results/annual-album',{recursive:true})
 try{for(const width of process.env.ANNUAL_TEST_WIDTH?[Number(process.env.ANNUAL_TEST_WIDTH)]:[1440,390]){
  const context=await browser.newContext({viewport:{width,height:940},isMobile:width<700,hasTouch:width<700,serviceWorkers:'block'})
+ await context.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedAlbumPrompt=text}}}))
  const page=await context.newPage(),errors=[],writes=[]
  page.on('pageerror',error=>errors.push(error.message))
  page.on('request',request=>{if(!['GET','HEAD','OPTIONS'].includes(request.method())&&new URL(request.url()).origin!==origin)writes.push(request.url())})
  await page.goto(origin+'/tests/fixtures/annual-album.html')
  const editor=page.locator('.annual-album-settings')
  await editor.getByLabel('设计年份',{exact:true}).selectOption('2026')
+ for(const label of ['封面','书脊','左内页背景','右内页背景']){
+  await editor.getByRole('button',{name:'复制'+label+' Prompt',exact:true}).click()
+  const prompt=await page.evaluate(()=>window.copiedAlbumPrompt)
+  assert.match(prompt,/【2026】/);assert.match(prompt,/【填写主题名称】/)
+ }
  const files={封面:'front',书脊:'spine',左内页背景:'left',右内页背景:'right'}
  for(const [label,part]of Object.entries(files)){
   await editor.getByLabel('2026 '+label,{exact:true}).setInputFiles('src/moments-album/templates/'+part+'.png')

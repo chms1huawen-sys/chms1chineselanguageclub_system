@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, Download, Copy, RotateCcw, Trash2, ImagePlus, Eye } from 'lucide-react'
 import AnnualAlbumPreview from './AnnualAlbumPreview.jsx'
 import { ANNUAL_ALBUM_PARTS, normalizeAnnualAlbums, validAlbumYear, validateAnnualAlbumFile } from '../utils/annualAlbumDesign.js'
+import { annualAlbumPrompt } from '../utils/annualAlbumPrompt.js'
 import { StudioImage } from '../pages/BlogStudioMedia.jsx'
 import frontTemplate from '../moments-album/templates/front.png'
 import spineTemplate from '../moments-album/templates/spine.png'
@@ -16,10 +17,16 @@ export default function AnnualAlbumSettings({value={},onChange,upload,years=[],e
   const current=Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'Asia/Kuala_Lumpur'}).format(new Date()))
   const [year,setYear]=useState(String(current)),[nextYear,setNextYear]=useState(String(current+1)),[error,setError]=useState(''),[pending,setPending]=useState(false)
   const [preview,setPreview]=useState(null)
+  const [copied,setCopied]=useState('')
   const designs=normalizeAnnualAlbums(value),design=designs[year]||{}
   const options=[...new Set([String(current),year,...years.map(String),...Object.keys(designs)])].filter(validAlbumYear).sort((a,b)=>Number(b)-Number(a))
   const previous=Object.keys(designs).filter(y=>Number(y)<Number(year)&&Object.keys(designs[y]).length).sort((a,b)=>Number(b)-Number(a))[0]
   const change=(part,path)=>{const next={...design};if(path)next[part]=path;else delete next[part];onChange({...designs,[year]:next})}
+  async function copyPrompt(part){
+    setError('');setCopied('')
+    try{await navigator.clipboard.writeText(annualAlbumPrompt(part,year));setCopied(part)}
+    catch{setError(t('无法复制，请允许浏览器访问剪贴板后重试。','Clipboard unavailable. Allow clipboard access and retry.'))}
+  }
   async function choose(file,part){
     if(!file)return
     setPending(true);setError('')
@@ -40,11 +47,14 @@ export default function AnnualAlbumSettings({value={},onChange,upload,years=[],e
       </div>
       {error&&<p className="bs-alert bs-error" role="alert">{error}</p>}
       {pending&&<p role="status">{t('正在检查并上传设计…','Checking and uploading artwork…')}</p>}
+      {copied&&<p role="status">{t(ANNUAL_ALBUM_PARTS[copied].zh+' Prompt 已复制','Design prompt copied')}</p>}
       <div className="annual-design-assets">{Object.entries(ANNUAL_ALBUM_PARTS).map(([part,spec])=><article className="annual-design-asset" key={part}>
         <div className="annual-asset-heading"><h3>{t(spec.zh,spec.en)}</h3><span>{spec.width} × {spec.height} px</span></div>
+        <p className="annual-asset-spec">{spec.width*2} × {spec.height*2} px{t('（高清）；PNG / JPG / WEBP，最大 10MB。',' (2x); PNG / JPG / WEBP, up to 10MB.')}</p>
+        <p className="annual-asset-spec">{part==='front'?t('文字仅限 PHOTO ALBUM、年份和主题。','Text: PHOTO ALBUM, year and theme only.'):part==='spine'?t('文字仅限年份和主题。','Text: year and theme only.'):t('覆盖完整书页；为卡通退出、页眉、月份导航和照片预留空间。','Full-page artwork; reserve space for the cartoon exit, header, months and photos.')}</p>
         <div className="annual-asset-preview" data-part={part}>{design[part]?<div className="annual-artwork" data-part={part} style={{'--art-ratio':spec.width/spec.height}}><StudioImage path={design[part]} publicAsset alt={year+' '+t(spec.zh,spec.en)} loading="eager" width={spec.width} height={spec.height}/></div>:<span className="bs-muted">{t('默认设计','Default artwork')}</span>}</div>
         <label className="annual-asset-upload"><span><ImagePlus size={16}/>{design[part]?t('替换图片','Replace image'):t('上传图片','Upload image')}</span><input type="file" aria-label={year+' '+t(spec.zh,spec.en)} accept="image/png,image/jpeg,image/webp" onChange={e=>{choose(e.target.files?.[0],part);e.target.value=''}}/></label>
-        <div className="annual-asset-actions"><a href={templates[part]} download={'album-'+part+'-'+spec.width+'x'+spec.height+'.png'}><Download size={16}/>{t('PNG 尺寸模板','PNG template')}</a><button type="button" disabled={!design[part]} aria-label={t('移除'+spec.zh,'Remove '+spec.en)} title={t('恢复此部分默认设计','Restore default for this part')} onClick={()=>change(part,'')}><Trash2 size={17}/></button></div>
+        <div className="annual-asset-actions"><a href={templates[part]} download={'album-'+part+'-'+spec.width+'x'+spec.height+'.png'}><Download size={16}/>{t('PNG 尺寸模板','PNG template')}</a><button type="button" aria-label={t('复制'+spec.zh+' Prompt','Copy '+spec.en+' prompt')} title={t('复制'+spec.zh+' Prompt','Copy '+spec.en+' prompt')} onClick={()=>copyPrompt(part)}><Copy size={17}/></button><button type="button" disabled={!design[part]} aria-label={t('移除'+spec.zh,'Remove '+spec.en)} title={t('恢复此部分默认设计','Restore default for this part')} onClick={()=>change(part,'')}><Trash2 size={17}/></button></div>
       </article>)}</div>
     </fieldset>
     {preview&&<AnnualAlbumPreview {...preview} en={en} onClose={()=>setPreview(null)}/>}
