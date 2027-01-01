@@ -21,11 +21,11 @@ test('annual artwork rejects scripts, CSS injection, foreign URLs and invalid ye
 })
 test('upload validation accepts native and double size, rejects wrong ratios and oversized files',async()=>{
  let closed=0
- for(const scale of [1,2])await validateAnnualAlbumFile({type:'image/png',size:100},'front',false,async()=>({width:972*scale,height:910*scale,close(){closed++}}))
- await assert.rejects(()=>validateAnnualAlbumFile({type:'image/png',size:100},'front',false,async()=>({width:100,height:100,close(){closed++}})),/972/)
+ for(const [width,height] of [[785,830],[1570,1660],[972,910],[1944,1820]])await validateAnnualAlbumFile({type:'image/png',size:100},'front',false,async()=>({width,height,close(){closed++}}))
+ await assert.rejects(()=>validateAnnualAlbumFile({type:'image/png',size:100},'front',false,async()=>({width:100,height:100,close(){closed++}})),/785/)
  await assert.rejects(()=>validateAnnualAlbumFile({type:'image/svg+xml',size:100},'front'))
  await assert.rejects(()=>validateAnnualAlbumFile({type:'image/png',size:11*1024*1024},'front'))
- assert.equal(closed,3)
+ assert.equal(closed,5)
 })
 test('existing CMS permission gates persist designs, public export strips extras and R2 copies include each asset',()=>{
  const data=Object.fromEntries(CMS_TABLES.map(table=>[table,[]]));data.blog_settings=[{id:1,title:'Club',content:{member_login:{title:'Private settings'},unrelated:'keep'}}]

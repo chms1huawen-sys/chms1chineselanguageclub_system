@@ -114,11 +114,12 @@ const $=s=>root.querySelector(s), gs=gsap, reduce=matchMedia('(prefers-reduced-m
 const duration=k=>reduce.matches?.01:motion[k];
 const shelf=$('#shelf'), slots=$('#slots'), stage=$('#stage'), reader=$('#reader'), closeBtn=$('#close'), counter=$('#counter');
 const shelfDepth=()=>book.getBoundingClientRect().height*166/934;
-function pageSize(year=activeYear){const theme=themes[year]||{};return theme.left||theme.right?ANNUAL_ALBUM_PARTS.left:ANNUAL_ALBUM_PARTS.front}
+function pageSize(year=activeYear){const theme=themes[year]||{};return theme.front||theme.left||theme.right?ANNUAL_ALBUM_PARTS.left:{width:972,height:910}}
 const defaultAlbum=momentsAlbumDefault(publicRecords);
 const previewYear=validAlbumYear(previewOptions.previewYear)?Number(previewOptions.previewYear):null;
 let activeYear=previewYear??(defaultAlbum.years.includes(defaultAlbum.year)?defaultAlbum.year:defaultAlbum.years.at(-1)??defaultAlbum.year);
-const jacket=y=>'<div class="jacket" role="img" aria-label="'+y+' 最好的我们">'+(y===2026?'':'<div class="custom-year"><b>'+y+'</b><span>精彩瞬间</span></div>')+'</div>';
+const coverSource=y=>String(previewOptions.assetUrls?.[themes[y].front]||themes[y].front).replaceAll('&','&amp;').replaceAll('"','&quot;');
+const jacket=y=>'<div class="jacket" role="img" aria-label="'+y+' 最好的我们">'+(themes[y]?.front?'<img class="custom-cover-image" src="'+coverSource(y)+'" alt="" draggable="false">':y===2026?'':'<div class="custom-year"><b>'+y+'</b><span>精彩瞬间</span></div>')+'</div>';
 const albumEntries=[];
 let photos=[];
 slots.innerHTML='<button class="slot" aria-label="打开 2026 年相册"><span class="volume"><span class="back"></span><span class="fore"></span><span class="spine">2026<i>华文学会</i></span><span class="face">'+jacket(activeYear)+'</span></span><span class="contact"></span></button>';
@@ -148,7 +149,7 @@ function place(t){if(disposed)return;const a=origin(),b=aim(),s=a.h/b.h;
  flyer.style.setProperty('--depth',shelfDepth()/s+'px');
 }
 async function flight(to){const p={v:phase};flightTween=gs.to(p,{v:to,duration:duration('flight'),ease:motion.ease,onUpdate:()=>place(phase=p.v)});await flightTween}
-function loadRange(){return Promise.all([...reader.querySelectorAll('.auto-photo img')].slice(0,4).map(img=>img.decode().catch(()=>{})))}
+function loadRange(){return Promise.all([...reader.querySelectorAll('.custom-cover-image'),...reader.querySelectorAll('.auto-photo img')].slice(0,6).map(img=>img.decode().catch(()=>{})))}
 function albumMarkup(){albumModel.seed(photos,albumEntries);photos=albumModel.generate().map(p=>[p.photos[0]?.title||'',p.date,[]]);return '<div class="leaf cover" data-density="hard">'+jacket(activeYear)+'</div>'+photos.map(([title,date,files],i)=>albumPage(title,date,files,i)).join('')+'<div class="leaf cover" data-density="hard">'+jacket(activeYear)+'</div>'}
 function reflowAlbum(){if(!pf)return;const temp=document.createElement('div');temp.innerHTML=albumMarkup();pf.turnToPage(0);pf.updateFromHtml([...temp.children]);layout();if(mode==='reading')pf.turnToPage(1)}
 function build(){reader.innerHTML=albumMarkup();

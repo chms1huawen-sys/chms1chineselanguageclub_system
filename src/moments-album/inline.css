@@ -12,6 +12,12 @@
 /* Clip each painted surface, not the 3D binding or its page stacks. */
 .volume .face,.volume .back,.leaf.cover,.return-volume .board{border-radius:2.2%;overflow:hidden}
 .jacket{border-radius:inherit;overflow:hidden}
+.has-custom-front .face,.has-custom-front .back,
+.album-root[data-front-custom=true] .leaf.cover,
+.album-root[data-front-custom=true] .return-volume .board{background:transparent}
+.has-custom-front .jacket,.album-root[data-front-custom=true] .leaf.cover .jacket,
+.album-root[data-front-custom=true] .return-volume .board .jacket{background:none;display:grid;place-items:center}
+.custom-cover-image{display:block;width:auto;height:auto;max-width:100%;max-height:100%;border-radius:2.2%;object-fit:contain}
 .volume .spine,.return-binding{border-radius:16% / 2.85%;overflow:hidden}
 /* Uploaded artwork owns decoration; retain the shared page geometry and controls. */
 .design-page.custom-artwork{background:transparent}

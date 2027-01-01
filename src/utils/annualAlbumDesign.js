@@ -1,7 +1,7 @@
 import { r2SitePath } from './r2Asset.js'
 
 export const ANNUAL_ALBUM_PARTS = Object.freeze({
-  front: { width: 972, height: 910, zh: '封面', en: 'Cover' },
+  front: { width: 785, height: 830, zh: '封面', en: 'Cover' },
   spine: { width: 166, height: 934, zh: '书脊', en: 'Spine' },
   left: { width: 785, height: 830, zh: '左内页背景', en: 'Left page background' },
   right: { width: 785, height: 830, zh: '右内页背景', en: 'Right page background' },
@@ -37,7 +37,8 @@ export async function validateAnnualAlbumFile(file, part, en = false, decode = c
   const bitmap = await decode(file)
   try {
     const scale = bitmap.width / spec.width
-    if (![1,2].includes(scale) || bitmap.height !== spec.height*scale) throw new Error(en ? `Use ${spec.width}×${spec.height} or ${spec.width*2}×${spec.height*2}px. Current: ${bitmap.width}×${bitmap.height}px.` : `请使用 ${spec.width}×${spec.height} 或 ${spec.width*2}×${spec.height*2} 像素；当前为 ${bitmap.width}×${bitmap.height}。`)
+    const legacyCover=part==='front'&&[1,2].some(factor=>bitmap.width===972*factor&&bitmap.height===910*factor)
+    if (!legacyCover&&(![1,2].includes(scale) || bitmap.height !== spec.height*scale)) throw new Error(en ? `Use ${spec.width}×${spec.height} or ${spec.width*2}×${spec.height*2}px. Current: ${bitmap.width}×${bitmap.height}px.` : `请使用 ${spec.width}×${spec.height} 或 ${spec.width*2}×${spec.height*2} 像素；当前为 ${bitmap.width}×${bitmap.height}。`)
     return { width: bitmap.width, height: bitmap.height }
   } finally { bitmap.close() }
 }

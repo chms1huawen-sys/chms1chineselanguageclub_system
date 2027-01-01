@@ -24,7 +24,7 @@ try{for(const width of process.env.ANNUAL_TEST_WIDTH?[Number(process.env.ANNUAL_
   await editor.getByLabel('2026 '+label,{exact:true}).setInputFiles('src/moments-album/templates/'+part+'.png')
   await editor.getByAltText('2026 '+label,{exact:true}).waitFor()
  }
- const download=page.waitForEvent('download');await editor.getByRole('link',{name:'PNG 尺寸模板',exact:true}).first().click();assert.match((await download).suggestedFilename(),/972x910\.png$/)
+ const download=page.waitForEvent('download');await editor.getByRole('link',{name:'PNG 尺寸模板',exact:true}).first().click();assert.match((await download).suggestedFilename(),/785x830\.png$/)
  await page.getByRole('button',{name:'保存网站设置',exact:true}).click()
  await page.getByRole('status').filter({hasText:'本地已保存'}).waitFor()
  const original=await page.evaluate(()=>window.albumLocalRead())
@@ -32,7 +32,7 @@ try{for(const width of process.env.ANNUAL_TEST_WIDTH?[Number(process.env.ANNUAL_
  await page.reload();await editor.getByLabel('设计年份',{exact:true}).selectOption('2026');await editor.getByAltText('2026 封面',{exact:true}).waitFor()
  const before=await page.evaluate(()=>window.albumLocalUploadCount||0)
  await editor.getByLabel('2026 封面',{exact:true}).setInputFiles('src/moments-album/templates/spine.png')
- await editor.getByRole('alert').filter({hasText:'972'}).waitFor();assert.equal(await page.evaluate(()=>window.albumLocalUploadCount||0),before)
+ await editor.getByRole('alert').filter({hasText:'785'}).waitFor();assert.equal(await page.evaluate(()=>window.albumLocalUploadCount||0),before)
  await page.evaluate(()=>window.albumLocalFailUpload=true)
  await editor.getByLabel('2026 封面',{exact:true}).setInputFiles('src/moments-album/templates/front.png')
  await page.getByRole('alert').filter({hasText:'博客服务暂时不可用'}).waitFor()
