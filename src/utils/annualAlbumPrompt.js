@@ -20,7 +20,7 @@ export function annualAlbumPrompt(part, year) {
 以我上传的设计为首要依据，不要擅自加入其他主题、品牌名称、标语或装饰文字。
 
 【尺寸】
-${spec.width} × ${spec.height} px；也可使用 ${spec.width * 2} × ${spec.height * 2} px。比例不可改变。
+${part==='front'?'请使用 1570 × 1660 px，设计铺满画布，四周不要额外留白。':`${spec.width} × ${spec.height} px；也可使用 ${spec.width * 2} × ${spec.height * 2} px。比例不可改变。`}
 
 【设计要求】
 ${content}

@@ -11,7 +11,8 @@ const path='site/r2-10000000-0000-4000-8000-000000000001.png',url=r2SiteUrl(path
 test('templates preserve the current physical surface dimensions',async()=>{
  for(const [part,spec]of Object.entries(ANNUAL_ALBUM_PARTS)){
   const size=imageSize(await readFile(new URL('../src/moments-album/templates/'+part+'.png',import.meta.url)))
-  assert.equal(size.width,spec.width);assert.equal(size.height,spec.height)
+  const scale=part==='front'?2:1
+  assert.equal(size.width,spec.width*scale);assert.equal(size.height,spec.height*scale)
  }
 })
 test('annual artwork rejects scripts, CSS injection, foreign URLs and invalid year/parts',()=>{

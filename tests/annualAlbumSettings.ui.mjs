@@ -24,7 +24,8 @@ try{for(const width of process.env.ANNUAL_TEST_WIDTH?[Number(process.env.ANNUAL_
   await editor.getByLabel('2026 '+label,{exact:true}).setInputFiles('src/moments-album/templates/'+part+'.png')
   await editor.getByAltText('2026 '+label,{exact:true}).waitFor()
  }
- const download=page.waitForEvent('download');await editor.getByRole('link',{name:'PNG 尺寸模板',exact:true}).first().click();assert.match((await download).suggestedFilename(),/785x830\.png$/)
+ assert.match(await editor.locator('.annual-design-asset').first().locator('.annual-asset-heading').textContent(),/1570 × 1660/)
+ const download=page.waitForEvent('download');await editor.getByRole('link',{name:'PNG 尺寸模板',exact:true}).first().click();assert.match((await download).suggestedFilename(),/1570x1660\.png$/)
  await page.getByRole('button',{name:'保存网站设置',exact:true}).click()
  await page.getByRole('status').filter({hasText:'本地已保存'}).waitFor()
  const original=await page.evaluate(()=>window.albumLocalRead())

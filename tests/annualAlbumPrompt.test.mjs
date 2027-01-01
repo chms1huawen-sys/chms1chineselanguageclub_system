@@ -13,6 +13,7 @@ test('yearly prompts use selected year and require editable theme and style',()=
 })
 test('cover and spine have separate approved text restrictions',()=>{
  assert.match(annualAlbumPrompt('front',2027),/三项文字：PHOTO ALBUM、指定年份、指定主题名称/)
+ assert.match(annualAlbumPrompt('front',2027),/请使用 1570 × 1660 px/)
  assert.match(annualAlbumPrompt('spine',2027),/两项文字：指定年份、指定主题名称/)
  assert.match(annualAlbumPrompt('spine',2027),/不得添加 PHOTO ALBUM/)
  assert.match(annualAlbumPrompt('left',2027),/完整左书页，包括外侧页边/)
