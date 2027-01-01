@@ -117,7 +117,9 @@ const shelfDepth=()=>book.getBoundingClientRect().height*166/934;
 function pageSize(year=activeYear){const theme=themes[year]||{};return theme.front||theme.left||theme.right?ANNUAL_ALBUM_PARTS.left:{width:972,height:910}}
 const defaultAlbum=momentsAlbumDefault(publicRecords);
 const previewYear=validAlbumYear(previewOptions.previewYear)?Number(previewOptions.previewYear):null;
-let activeYear=previewYear??(defaultAlbum.years.includes(defaultAlbum.year)?defaultAlbum.year:defaultAlbum.years.at(-1)??defaultAlbum.year);
+const savedYears=Object.entries(themes).filter(([,design])=>Object.keys(design).length).map(([year])=>Number(year));
+const years=[...new Set([...defaultAlbum.years,...savedYears,...(previewYear?[previewYear]:[])])].sort((a,b)=>a-b);
+let activeYear=previewYear??(years.includes(defaultAlbum.year)?defaultAlbum.year:years.at(-1)??defaultAlbum.year);
 const coverSource=y=>String(previewOptions.assetUrls?.[themes[y].front]||themes[y].front).replaceAll('&','&amp;').replaceAll('"','&quot;');
 const jacket=y=>'<div class="jacket" role="img" aria-label="'+y+' 最好的我们">'+(themes[y]?.front?'<img class="custom-cover-image" src="'+coverSource(y)+'" alt="" draggable="false">':y===2026?'':'<div class="custom-year"><b>'+y+'</b><span>精彩瞬间</span></div>')+'</div>';
 const albumEntries=[];
@@ -292,7 +294,6 @@ const stopReveal=(()=>{
 
  /* Artwork changes paint only; page geometry and physical animation stay shared. */
  albumModel.seed();
- const years=previewYear?[...new Set([...defaultAlbum.years,previewYear])].sort((a,b)=>a-b):defaultAlbum.years;
  let neighbors=[];
  function styleVolume(volume,year){
   const theme=themes[year]||{};
