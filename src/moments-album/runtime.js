@@ -131,10 +131,11 @@ let mode='shelf', pf, flyer, home, phase=0, centering, turning=false, autoObserv
 function state(value){mode=value;viewBody.dataset.state=value}
 state('shelf');gs.set(root.querySelectorAll('.volume'),{rotationY:90,x:shelfDepth()});
 const shelfObserver=new ResizeObserver(()=>{if(mode==='shelf'){vol.style.setProperty('--depth',shelfDepth()+'px');gs.set(vol,{x:shelfDepth()})}});shelfObserver.observe(book);
-function hover(on){if(mode!=='shelf')return;
+function hover(on,volume=vol,shadow=contact){if(mode!=='shelf')return;
  const opts={duration:duration(on?'hover':'drop')/(slow.checked?motion.slow:1),ease:motion.hoverEase,overwrite:true};
- gs.to(vol,{y:on?-18:0,...opts});gs.to(contact,{opacity:on?.15:.38,scaleX:on?1.45:1,...opts})}
-book.onpointerenter=e=>{if(e.pointerType==='mouse')hover(true)};book.onpointerleave=()=>hover(false);
+ gs.to(volume,{y:on?-18:0,...opts});gs.to(shadow,{opacity:on?.15:.38,scaleX:on?1.45:1,...opts})}
+function bindHover(button){const volume=button.querySelector('.volume'),shadow=button.querySelector('.contact');button.onpointerenter=e=>{if(e.pointerType==='mouse')hover(true,volume,shadow)};button.onpointerleave=()=>hover(false,volume,shadow)}
+bindHover(book);
 function bounds(){return {width:viewBody.clientWidth,height:viewBody.clientHeight}}
 function localRect(element){const r=element.getBoundingClientRect(),base=viewBody.getBoundingClientRect();return {left:r.left-base.left,right:r.right-base.left,top:r.top-base.top,width:r.width,height:r.height}}
 function size(){const {width,height}=bounds(),page=pageSize(),ratio=page.width/page.height,single=width<700,w=Math.max(1,Math.floor(Math.min((width-24)/(single?1:2),(height-40)*ratio,570)));return{single,w,h:w/ratio}}
@@ -317,14 +318,15 @@ const stopReveal=(()=>{
   styleVolume(vol,activeYear);
  }
  function refreshBooks(){
-  neighbors.forEach(b=>b.remove());neighbors=[];const depth=shelfDepth();styleVolume(vol,activeYear);
+  neighbors.forEach(b=>{gs.killTweensOf([b.firstElementChild,b.querySelector('.contact')]);b.remove()});neighbors=[];const depth=shelfDepth();styleVolume(vol,activeYear);
   years.forEach((year,i)=>{
    const x=(i-(years.length-1)/2)*depth*1.25;
    if(year===activeYear){book.style.left='calc(50% + '+x+'px)';return}
    const el=document.createElement('button');el.className='shelf-year-book';el.type='button';el.ariaLabel='打开 '+year+' 年相册';el.style.left='calc(50% + '+x+'px)';
    el.innerHTML='<span class="volume"><span class="back"></span><span class="fore"></span><span class="spine">'+year+'</span><span class="face">'+jacket(year)+'</span></span><span class="contact"></span>';
    const volume=el.firstElementChild;gs.set(volume,{rotationY:90,x:depth});volume.style.setProperty('--depth',depth+'px');styleVolume(volume,year);
-   el.onclick=()=>{if(mode!=='shelf')return;activeYear=year;applyYearTheme();reflowAlbum();refreshBooks();book.click()};slots.append(el);neighbors.push(el);
+   bindHover(el);
+   el.onclick=()=>{if(mode!=='shelf')return;const lift=+gs.getProperty(volume,'y');gs.killTweensOf([vol,contact]);gs.set(vol,{y:lift});activeYear=year;applyYearTheme();reflowAlbum();refreshBooks();book.click()};slots.append(el);neighbors.push(el);
   });
  }
  applyYearTheme();
