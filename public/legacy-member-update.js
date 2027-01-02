@@ -15,11 +15,11 @@
     // The notice contains no dynamic HTML or account information.
     dialog.innerHTML = `
       <h2 id="legacy-update-title">更新版本</h2>
-      <p id="legacy-update-description">会员系统已迁移到 chms1clc.org。点击「前往新版」可安装新版；浏览器不支持时会显示安装指引。也可以直接使用网页版，以原账号登入。确认新版能用后，就可以移除旧 App 图标。</p>
+      <p id="legacy-update-description">会员系统已迁移到 chms1clc.org。点击「前往新版」可请求安装新版；不能跨网址安装时，会直接进入新版并显示安装入口。请用原账号登入，确认新版正常后再移除旧 App 图标。</p>
       <p>在自己的手机上，不用先退出旧版。若是共用手机并需要清除旧版登入状态，请先在旧版退出，再登入新版。移除图标不会登出。</p>
       <form method="dialog">
         <button type="submit" autofocus>稍后</button>
-        <a href="https://chms1clc.org/member-install.html">前往新版</a>
+        <a href="https://chms1clc.org/member?install=1#/">前往新版</a>
       </form>
       <p role="status" hidden></p>
     `
@@ -40,10 +40,9 @@
         remember();location.assign('https://chms1clc.org/member#/')
       }catch(error){
         if(error?.name==='AbortError'){
-          status.textContent='安装已取消，你仍可前往新版使用网页版或查看安装指引。'
-          link.href='https://chms1clc.org/member-install.html'
+          status.textContent='安装已取消，你仍可前往新版，继续使用会员系统。'
           nativeAvailable=false
-        }else{remember();location.assign('https://chms1clc.org/member-install.html')}
+        }else{remember();location.assign('https://chms1clc.org/member?install=1#/')}
       }finally{busy=false;link.removeAttribute('aria-disabled')}
     })
     document.body.append(dialog)

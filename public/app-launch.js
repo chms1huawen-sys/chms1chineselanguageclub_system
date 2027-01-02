@@ -33,6 +33,11 @@
   document.addEventListener('click', memberBoundary, true)
   document.addEventListener('auxclick', memberBoundary, true)
   const url = new URL(window.location.href)
+  if(url.origin==='https://chms1clc.org'&&/^\/member\/?$/.test(url.pathname)&&url.searchParams.get('install')==='1'){
+    window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.clcMemberInstallPrompt=event})
+    const style=document.createElement('link');style.rel='stylesheet';style.href='/legacy-member-update.css';document.head.append(style)
+    const script=document.createElement('script');script.charset='utf-8';script.src='/member-install-prompt.js';document.head.append(script)
+  }
   const legacyMember = url.origin === 'https://chms1chineselanguageclubsystem.vercel.app' &&
     (/^\/member\/?$/.test(url.pathname) || (url.pathname === '/' && url.hash.startsWith('#/')))
   if (legacyMember) {

@@ -5,7 +5,7 @@ import './MemberDomainNotice.css'
 
 export default function MemberDomainNotice() {
   if (location.origin !== SOURCE_ORIGIN) return null
-  return <aside className="member-domain-notice" aria-label="会员系统新网址"><span>会员系统已启用 chms1clc.org，旧版 App 暂时保留。</span><a href={`${PUBLIC_ORIGIN}/member-install.html`} target="_blank" rel="noopener noreferrer"><ExternalLink size={18} />前往新版</a></aside>
+  return <aside className="member-domain-notice" aria-label="会员系统新网址"><span>会员系统已启用 chms1clc.org，旧版 App 暂时保留。</span><a href={`${PUBLIC_ORIGIN}/member?install=1#/`} target="_blank" rel="noopener noreferrer"><ExternalLink size={18} />前往新版</a></aside>
 }
 
 export function MemberInstallMenuItem({ installState, lang }) {

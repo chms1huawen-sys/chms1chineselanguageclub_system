@@ -37,3 +37,5 @@
 .legacy-member-update a:active { background: #a4d0f1; }
 .legacy-member-update button:active { background: #e7f3ff; }
 .legacy-member-update :focus-visible { outline: 2px solid #245b7d; outline-offset: 2px; }
+.member-install-dialog [data-install]{background:#b9def9;border-color:#88bce5;color:#244c67;font-weight:700}
+.member-install-dialog button:disabled{opacity:.5;cursor:default}
